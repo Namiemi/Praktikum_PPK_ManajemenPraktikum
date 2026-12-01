@@ -629,6 +629,9 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
         izinList,
         praktikanList,
         laboratoriumList,
+        // TODO FR-42: ganti dengan listener tagihan/pembayaran sesuai peran.
+        tagihanList: [],
+        pembayaranList: [],
         logout,
         bukaSesi,
         tutupSesi,

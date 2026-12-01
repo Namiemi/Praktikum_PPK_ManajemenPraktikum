@@ -19,7 +19,11 @@ import {
   PilihPeranWaveTop,
 } from '@/components/icons/praktikum-theme-icons';
 import { useAuth } from '@/context/auth-context';
-import { Peran } from '@/types';
+import {
+  LABEL_PERAN,
+  PERAN_PENDAFTARAN,
+  PeranPendaftaran,
+} from '@/types';
 import {
   validateEmail,
   validateKonfirmasiPassword,
@@ -31,7 +35,7 @@ import {
 export default function RegisterScreen() {
   const { register } = useAuth();
 
-  const [peran, setPeran] = useState<Peran>('praktikan');
+  const [peran, setPeran] = useState<PeranPendaftaran>('praktikan');
   const [nama, setNama] = useState('');
   const [nim, setNim] = useState('');
   const [email, setEmail] = useState('');
@@ -123,44 +127,31 @@ export default function RegisterScreen() {
           <View style={styles.roleContainer}>
             <Text style={styles.roleLabel}>Pilih Peran Anda:</Text>
             <View style={styles.roleTabContainer}>
-              <Pressable
-                style={[
-                  styles.roleTabButton,
-                  peran === 'praktikan' && styles.roleTabButtonActive,
-                ]}
-                onPress={() => setPeran('praktikan')}
-              >
-                <Text
+              {PERAN_PENDAFTARAN.map((opsi) => (
+                <Pressable
+                  key={opsi}
                   style={[
-                    styles.roleTabText,
-                    peran === 'praktikan' && styles.roleTabTextActive,
+                    styles.roleTabButton,
+                    peran === opsi && styles.roleTabButtonActive,
                   ]}
+                  onPress={() => setPeran(opsi)}
                 >
-                  Praktikan
-                </Text>
-              </Pressable>
-
-              <Pressable
-                style={[
-                  styles.roleTabButton,
-                  peran === 'asisten' && styles.roleTabButtonActive,
-                ]}
-                onPress={() => setPeran('asisten')}
-              >
-                <Text
-                  style={[
-                    styles.roleTabText,
-                    peran === 'asisten' && styles.roleTabTextActive,
-                  ]}
-                >
-                  Asisten
-                </Text>
-              </Pressable>
+                  <Text
+                    style={[
+                      styles.roleTabText,
+                      peran === opsi && styles.roleTabTextActive,
+                    ]}
+                  >
+                    {LABEL_PERAN[opsi]}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
-            {peran === 'asisten' ? (
+            {peran !== 'praktikan' ? (
               <View style={styles.whitelistBox}>
                 <Text style={styles.whitelistNotice}>
-                  * Email asisten wajib telah didaftarkan dalam whitelist oleh pengajar/PM.
+                  * Email {LABEL_PERAN[peran]} wajib telah didaftarkan dalam
+                  whitelist oleh pengajar/PM.
                 </Text>
               </View>
             ) : null}
@@ -250,7 +241,7 @@ export default function RegisterScreen() {
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
                 <Text style={styles.submitButtonText}>
-                  Daftar sebagai {peran === 'asisten' ? 'Asisten' : 'Praktikan'}
+                  Daftar sebagai {LABEL_PERAN[peran]}
                 </Text>
               )}
             </Pressable>

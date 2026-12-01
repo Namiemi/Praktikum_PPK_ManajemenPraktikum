@@ -26,6 +26,13 @@ export const PERAN_PENDAFTARAN: readonly PeranPendaftaran[] = [
   'praktikan',
 ];
 
+/** Label tampilan untuk setiap peran Sprint 4. */
+export const LABEL_PERAN: Record<PeranPendaftaran, string> = {
+  aslab: 'Aslab',
+  asprak: 'Asprak',
+  praktikan: 'Praktikan',
+};
+
 /** Nilai default kebijakan laboratorium bila dokumen belum mengisinya (FR-41). */
 export const GRACE_PERIOD_MENIT_DEFAULT = 15;
 export const NOMINAL_DENDA_DEFAULT = 10000;
@@ -256,7 +263,18 @@ export interface Izin {
   praktikanId: string;
   praktikanNama: string;
   praktikanNim: string;
-  /** uid asisten pemilik sesi */
+  /** ID kelas sesi (Sprint 4) */
+  kelasId?: string;
+  /** ID laboratorium sesi (Sprint 4) */
+  labId?: string;
+  /** uid Asprak yang mengampu sesi (Sprint 4) */
+  asprakId?: string;
+  /** Nama Asprak pengampu (denormalisasi tampilan) */
+  asprakNama?: string;
+  /**
+   * @deprecated Sprint 4 memakai `asprakId` + `labId`.
+   * TODO FR-52: hapus setelah layar asisten migrasi.
+   */
   asistenId: string;
   /** Label sesi singkat (misal: 'Pemrograman Mobile · Pertemuan 3') */
   sesiLabel: string;

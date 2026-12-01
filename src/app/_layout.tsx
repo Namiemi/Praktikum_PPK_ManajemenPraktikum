@@ -62,19 +62,24 @@ function RouteGuard({ children }: { children: React.ReactNode }) {
         router.replace('/(auth)/login');
       }
     } else {
+      // Peran non-praktikan (aslab/asprak) sementara memakai modul `/asisten`.
+      const peranPraktikan = currentUser.peran === 'praktikan';
+      const tujuanNonPraktikan = '/asisten/jadwal' as const;
+
       // Sudah login: jika berada di halaman login/register atau root, arahkan ke dashboard peran
       if (inAuthGroup || !segments[0]) {
-        if (currentUser.peran === 'asisten') {
-          router.replace('/asisten/jadwal');
-        } else {
+        if (peranPraktikan) {
           router.replace('/praktikan/jadwal');
+        } else {
+          // TODO FR-47/FR-52: arahkan aslab/asprak ke dashboard masing-masing.
+          router.replace(tujuanNonPraktikan);
         }
-      } else if (segments[0] === 'asisten' && currentUser.peran !== 'asisten') {
+      } else if (segments[0] === 'asisten' && peranPraktikan) {
         // Praktikan mencoba akses halaman asisten
         router.replace('/praktikan/jadwal');
-      } else if (segments[0] === 'praktikan' && currentUser.peran !== 'praktikan') {
-        // Asisten mencoba akses halaman praktikan
-        router.replace('/asisten/jadwal');
+      } else if (segments[0] === 'praktikan' && !peranPraktikan) {
+        // Aslab/Asprak mencoba akses halaman praktikan
+        router.replace(tujuanNonPraktikan);
       }
     }
   }, [currentUser, initializing, segments, router]);

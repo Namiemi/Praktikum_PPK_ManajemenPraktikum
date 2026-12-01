@@ -1,6 +1,7 @@
 /**
  * @file presensi.ts
- * @description Service pencatatan kehadiran praktikan dan pemantauan rekap presensi (FR-17, FR-23, FR-26).
+ * @description Service pencatatan kehadiran praktikan, validasi keterlambatan, dan
+ * pembuatan tagihan denda atomik (FR-17, FR-23, FR-26, FR-42, FR-54).
  */
 
 import {
@@ -11,13 +12,28 @@ import {
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
   Timestamp,
+  writeBatch,
 } from '@react-native-firebase/firestore';
 
 import { db } from '@/lib/firebase';
-import { Presensi, User } from '@/types';
+import {
+  GRACE_PERIOD_MENIT_DEFAULT,
+  Laboratorium,
+  Presensi,
+  SesiPraktikum,
+  User,
+} from '@/types';
 import { getFormattedTime } from '@/utils';
+import { evaluasiKeterlambatan } from '@/utils/keterlambatan';
+import { buatIdTagihan, payloadTagihanDenda } from './denda';
+import { payloadNotifikasi } from './notification';
+
+function keTanggal(nilai: unknown): Date | undefined {
+  return nilai && typeof (nilai as { toDate?: unknown }).toDate === 'function'
+    ? (nilai as { toDate: () => Date }).toDate()
+    : undefined;
+}
 
 function mapDocToPresensi(sesiId: string, id: string, data: any): Presensi {
   const ts = data.waktu as Timestamp | undefined;
@@ -35,12 +51,18 @@ function mapDocToPresensi(sesiId: string, id: string, data: any): Presensi {
     longitude: typeof data.longitude === 'number' ? data.longitude : null,
     jarakMeter: typeof data.jarakMeter === 'number' ? data.jarakMeter : null,
     dalamRadius: typeof data.dalamRadius === 'boolean' ? data.dalamRadius : null,
+    kode: data.kode ?? undefined,
+    terlambat: typeof data.terlambat === 'boolean' ? data.terlambat : undefined,
+    menitTerlambat:
+      typeof data.menitTerlambat === 'number' ? data.menitTerlambat : undefined,
+    acuanMulai: keTanggal(data.acuanMulai),
+    batasToleransi: keTanggal(data.batasToleransi),
   };
 }
 
 /**
  * Berlangganan seluruh riwayat presensi pada satu sesi praktikum.
- * Diurutkan berdasarkan waktu kehadiran paling awal (untuk rekap asisten).
+ * Diurutkan berdasarkan waktu kehadiran paling awal (untuk rekap Asprak).
  */
 export function subscribePresensiSesi(
   sesiId: string,
@@ -56,9 +78,7 @@ export function subscribePresensiSesi(
     q,
     (snapshot) => {
       const list: Presensi[] = [];
-      snapshot.forEach((d) => {
-        list.push(mapDocToPresensi(sesiId, d.id, d.data()));
-      });
+      snapshot.forEach((d) => list.push(mapDocToPresensi(sesiId, d.id, d.data())));
       callback(list);
     },
     (err) => {
@@ -76,14 +96,11 @@ export function subscribePresensiSaya(
   callback: (presensi: Presensi | null) => void,
   onError?: (err: unknown) => void
 ): () => void {
-  const ref = doc(db, 'sesi', sesiId, 'presensi', uid);
   return onSnapshot(
-    ref,
+    doc(db, 'sesi', sesiId, 'presensi', uid),
     { includeMetadataChanges: true },
     (snap) => {
-      // Tulisan lokal yang belum dikonfirmasi server diabaikan. Kalau kode salah,
-      // server menolaknya; tanpa ini panel sempat berganti ke "Presensi Tercatat"
-      // dan form beserta pesan error-nya ikut hilang.
+      // Tulisan lokal yang belum dikonfirmasi server diabaikan.
       if (snap.metadata.hasPendingWrites) {
         return;
       }
@@ -99,21 +116,29 @@ export function subscribePresensiSaya(
   );
 }
 
+export interface InputCatatPresensi {
+  sesi: SesiPraktikum;
+  laboratorium: Laboratorium;
+  user: User;
+  kode: string;
+  latitude: number;
+  longitude: number;
+  jarakMeter: number;
+  dalamRadius: boolean;
+}
+
 /**
- * Mencatat presensi praktikan ke Firestore beserta hasil validasi lokasi.
- * Menggunakan uid sebagai ID dokumen untuk mencegah presensi ganda (SRS-22, FR-26).
- * Kebenaran kode presensi diverifikasi oleh Firebase Security Rules.
+ * Mencatat presensi praktikan beserta validasi keterlambatan.
+ *
+ * Bila terlambat, presensi + `tagihan/{sesiId}_{uid}` + `notifikasi` ditulis dalam
+ * SATU `writeBatch` atomik sehingga tidak pernah ada presensi tanpa tagihan atau
+ * sebaliknya (FR-54, SRS edge case 2).
  */
 export async function catatPresensi(
-  sesiId: string,
-  user: User,
-  kode: string,
-  latitude: number,
-  longitude: number,
-  jarakMeter: number,
-  dalamRadius: boolean
+  input: InputCatatPresensi
 ): Promise<Presensi> {
-  const presensiRef = doc(db, 'sesi', sesiId, 'presensi', user.id);
+  const { sesi, laboratorium, user, kode } = input;
+  const presensiRef = doc(db, 'sesi', sesi.id, 'presensi', user.id);
 
   // 1. Validasi awal di klien sebelum request ke server
   const existingDoc = await getDoc(presensiRef);
@@ -121,33 +146,105 @@ export async function catatPresensi(
     throw new Error('Anda sudah melakukan presensi pada sesi ini.');
   }
 
-  const now = new Date();
-  const waktuPresensi = getFormattedTime(now);
+  // 2. Tolak presensi bila izin sesi ini sudah diterima (SRS edge case 5)
+  const izinSnap = await getDoc(doc(db, 'izin', `${sesi.id}_${user.id}`));
+  if (izinSnap.exists() && izinSnap.data()?.status === 'diterima') {
+    throw new Error(
+      'Presensi ditolak: izin untuk sesi ini sudah diterima. Kehadiran dicatat sebagai izin (bebas denda).'
+    );
+  }
 
-  // 2. Tulis dokumen presensi beserta data lokasi (Sprint 3)
-  await setDoc(presensiRef, {
+  // 3. Hitung keterlambatan terhadap acuan sesi + grace period lab
+  const now = new Date();
+  const gracePeriodMenit =
+    typeof laboratorium.gracePeriodMenit === 'number'
+      ? laboratorium.gracePeriodMenit
+      : GRACE_PERIOD_MENIT_DEFAULT;
+  const hasilKeterlambatan = evaluasiKeterlambatan(
+    now,
+    sesi.tanggal,
+    sesi.jamMulai,
+    sesi.dibukaPada ?? sesi.acuanMulai ?? null,
+    gracePeriodMenit
+  );
+
+  const nominalDenda =
+    typeof laboratorium.nominalDenda === 'number'
+      ? laboratorium.nominalDenda
+      : 0;
+
+  const batch = writeBatch(db);
+
+  // 4. Dokumen presensi (ID = uid mencegah presensi ganda)
+  batch.set(presensiRef, {
     praktikanId: user.id,
     praktikanNama: user.nama,
     praktikanNim: user.nim,
     kode: kode.trim(),
     waktu: serverTimestamp(),
-    latitude,
-    longitude,
-    jarakMeter,
-    dalamRadius,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    jarakMeter: input.jarakMeter,
+    dalamRadius: input.dalamRadius,
+    terlambat: hasilKeterlambatan.terlambat,
+    menitTerlambat: hasilKeterlambatan.menitTerlambat,
+    acuanMulai: Timestamp.fromDate(hasilKeterlambatan.acuanMulai),
+    batasToleransi: Timestamp.fromDate(hasilKeterlambatan.batasToleransi),
   });
+
+  let tagihanId: string | undefined;
+
+  // 5. Tagihan + notifikasi hanya saat terlambat
+  if (hasilKeterlambatan.terlambat) {
+    tagihanId = buatIdTagihan(sesi.id, user.id);
+    batch.set(
+      doc(db, 'tagihan', tagihanId),
+      payloadTagihanDenda({
+        sesi,
+        user,
+        presensi: {
+          terlambat: hasilKeterlambatan.terlambat,
+          menitTerlambat: hasilKeterlambatan.menitTerlambat,
+        },
+        nominal: nominalDenda,
+      })
+    );
+
+    batch.set(
+      doc(collection(db, 'notifikasi')),
+      {
+        ...payloadNotifikasi({
+          tipe: 'TAGIHAN_DENDA_BARU',
+          judul: 'Tagihan Denda Keterlambatan',
+          pesan: `Anda terlambat ${hasilKeterlambatan.menitTerlambat} menit pada ${sesi.mataKuliah} Pertemuan ${sesi.pertemuan}. Denda Rp ${nominalDenda.toLocaleString('id-ID')}.`,
+          sesiId: sesi.id,
+          kelasId: sesi.kelasId,
+          tagihanId,
+          targetUid: user.id,
+        }),
+        dibuatPada: serverTimestamp(),
+      }
+    );
+  }
+
+  await batch.commit();
 
   return {
     id: user.id,
-    sesiId,
+    sesiId: sesi.id,
     praktikanId: user.id,
     praktikanNama: user.nama,
     praktikanNim: user.nim,
-    waktuPresensi,
+    waktuPresensi: getFormattedTime(now),
     waktuAt: now,
-    latitude,
-    longitude,
-    jarakMeter,
-    dalamRadius,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    jarakMeter: input.jarakMeter,
+    dalamRadius: input.dalamRadius,
+    kode: kode.trim(),
+    terlambat: hasilKeterlambatan.terlambat,
+    menitTerlambat: hasilKeterlambatan.menitTerlambat,
+    acuanMulai: hasilKeterlambatan.acuanMulai,
+    batasToleransi: hasilKeterlambatan.batasToleransi,
   };
 }

@@ -16,6 +16,13 @@ export const ALASAN_IZIN_MAX = 300;
 export const PASSWORD_MIN = 6;
 export const PASSWORD_MAX = 8;
 
+/** Batas durasi sesi praktikum dalam menit (SRS-53, FR-43). */
+export const DURASI_SESI_MIN_MENIT = 30;
+export const DURASI_SESI_MAX_MENIT = 240;
+
+/** Pilihan cepat durasi sesi yang dipakai `SesiFormModal` (FR-52). */
+export const PRESET_DURASI_MENIT = [30, 45, 60, 90, 120, 180, 240] as const;
+
 /** Wajib diisi (tidak kosong setelah di-trim). */
 export function validateRequired(value: string, label: string): ValidationResult {
   return value.trim() ? null : `${label} wajib diisi.`;
@@ -193,6 +200,67 @@ export function validateKoordinat(
     return `${label} harus di antara ${min} sampai ${max}.`;
   }
   return null;
+}
+
+/**
+ * Menghitung durasi sesi (jam selesai - jam mulai) dalam menit.
+ * @returns Durasi dalam menit, atau `null` bila salah satu jam tidak valid.
+ */
+export function hitungDurasiMenit(
+  jamMulai: string,
+  jamSelesai: string
+): number | null {
+  if (validateJam(jamMulai, 'Jam mulai') || validateJam(jamSelesai, 'Jam selesai')) {
+    return null;
+  }
+  const [jamMulaiAngka, menitMulaiAngka] = jamMulai.trim().split(':').map(Number);
+  const [jamSelesaiAngka, menitSelesaiAngka] = jamSelesai
+    .trim()
+    .split(':')
+    .map(Number);
+  return (
+    jamSelesaiAngka * 60 + menitSelesaiAngka - (jamMulaiAngka * 60 + menitMulaiAngka)
+  );
+}
+
+/**
+ * Durasi sesi praktikum harus berada di rentang 30–240 menit (SRS-53, FR-43).
+ */
+export function validateDurasiSesi(
+  jamMulai: string,
+  jamSelesai: string
+): ValidationResult {
+  const errJamMulai = validateJam(jamMulai, 'Jam mulai');
+  if (errJamMulai) return errJamMulai;
+
+  const errJamSelesai = validateJam(jamSelesai, 'Jam selesai');
+  if (errJamSelesai) return errJamSelesai;
+
+  const durasi = hitungDurasiMenit(jamMulai, jamSelesai);
+  if (durasi === null) return 'Durasi sesi tidak dapat dihitung.';
+  if (durasi <= 0) return 'Jam selesai harus setelah jam mulai.';
+  if (durasi < DURASI_SESI_MIN_MENIT) {
+    return `Durasi sesi minimal ${DURASI_SESI_MIN_MENIT} menit.`;
+  }
+  if (durasi > DURASI_SESI_MAX_MENIT) {
+    return `Durasi sesi maksimal ${DURASI_SESI_MAX_MENIT} menit (4 jam).`;
+  }
+  return null;
+}
+
+/**
+ * Menghitung nomor pertemuan berikutnya untuk sebuah kelas: `count + 1`.
+ * Nomor terbesar dipakai sebagai `count` agar tetap benar bila ada sesi yang dihapus
+ * sebelum pernah dibuka (FR-43, FR-52).
+ */
+export function hitungPertemuanBerikutnya(
+  sesiKelasList: readonly { pertemuan?: number | null }[]
+): number {
+  const pertemuanTerakhir = sesiKelasList.reduce((tertinggi, sesi) => {
+    const nomor = Number(sesi.pertemuan);
+    return Number.isFinite(nomor) && nomor > tertinggi ? nomor : tertinggi;
+  }, 0);
+  return pertemuanTerakhir + 1;
 }
 
 /** Radius presensi laboratorium dalam meter (> 0). */

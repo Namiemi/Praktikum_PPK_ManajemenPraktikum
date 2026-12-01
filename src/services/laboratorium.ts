@@ -1,7 +1,8 @@
 /**
  * @file laboratorium.ts
- * @description Service pengelolaan data laboratorium Informatika beserta titik koordinat
- * dan radius presensi (FR-31, FR-35, FR-40).
+ * @description Service pengelolaan laboratorium per mata kuliah: koordinat, radius
+ * presensi, grace period keterlambatan, nominal denda, dan anggota lab
+ * (FR-31, FR-35, FR-40, FR-42, FR-47).
  */
 
 import {
@@ -18,7 +19,12 @@ import {
 } from '@react-native-firebase/firestore';
 
 import { db } from '@/lib/firebase';
-import { Laboratorium, LaboratoriumInput } from '@/types';
+import {
+  GRACE_PERIOD_MENIT_DEFAULT,
+  Laboratorium,
+  LaboratoriumInput,
+  NOMINAL_DENDA_DEFAULT,
+} from '@/types';
 
 /**
  * Memeriksa bahwa koordinat dan radius laboratorium berupa angka yang valid.
@@ -41,6 +47,18 @@ function dataLaboratoriumValid(data: any): boolean {
   );
 }
 
+function angkaNonNegatif(nilai: unknown, fallback: number): number {
+  return typeof nilai === 'number' && Number.isFinite(nilai) && nilai >= 0
+    ? nilai
+    : fallback;
+}
+
+function daftarId(nilai: unknown): string[] {
+  return Array.isArray(nilai)
+    ? nilai.filter((id): id is string => typeof id === 'string' && id.length > 0)
+    : [];
+}
+
 /**
  * Memetakan dokumen Firestore ke `Laboratorium`.
  * @returns `null` bila koordinat atau radius tidak valid
@@ -55,16 +73,29 @@ function mapDocToLaboratorium(id: string, data: any): Laboratorium | null {
   const diperbaruiDate = diperbaruiTimestamp?.toDate
     ? diperbaruiTimestamp.toDate()
     : undefined;
+  const dibuatTimestamp = data.dibuatPada as Timestamp | undefined;
 
   return {
     id,
     nama: data.nama ?? '',
+    mataKuliah: data.mataKuliah ?? '',
     lokasi: data.lokasi ?? '',
     latitude: data.latitude,
     longitude: data.longitude,
     radius: data.radius,
-    dibuatOleh: data.dibuatOleh ?? '',
+    gracePeriodMenit: angkaNonNegatif(
+      data.gracePeriodMenit,
+      GRACE_PERIOD_MENIT_DEFAULT
+    ),
+    nominalDenda: angkaNonNegatif(data.nominalDenda, NOMINAL_DENDA_DEFAULT),
+    aslabId: data.aslabId ?? undefined,
+    aslabNama: data.aslabNama ?? undefined,
+    asprakIds: daftarId(data.asprakIds),
+    praktikanIds: daftarId(data.praktikanIds),
+    // TODO FR-52: hapus alias legacy setelah seluruh pemanggil migrasi.
+    dibuatOleh: data.dibuatOleh ?? data.aslabId ?? '',
     diperbaruiPada: diperbaruiDate,
+    dibuatPada: dibuatTimestamp?.toDate ? dibuatTimestamp.toDate() : undefined,
   };
 }
 
@@ -101,10 +132,8 @@ export function subscribeLaboratoriumById(
   callback: (lab: Laboratorium | null) => void,
   onError?: (err: unknown) => void
 ): () => void {
-  const ref = doc(db, 'laboratorium', labId);
-
   return onSnapshot(
-    ref,
+    doc(db, 'laboratorium', labId),
     (snap) => {
       if (!snap.exists()) {
         callback(null);
@@ -118,21 +147,47 @@ export function subscribeLaboratoriumById(
   );
 }
 
+function validasiKebijakan(input: LaboratoriumInput): void {
+  if (
+    input.gracePeriodMenit !== undefined &&
+    (!Number.isFinite(input.gracePeriodMenit) || input.gracePeriodMenit < 0)
+  ) {
+    throw new Error('Grace period harus berupa menit ≥ 0.');
+  }
+  if (
+    input.nominalDenda !== undefined &&
+    (!Number.isFinite(input.nominalDenda) || input.nominalDenda < 0)
+  ) {
+    throw new Error('Nominal denda harus berupa rupiah ≥ 0.');
+  }
+}
+
 /**
- * Menambahkan data laboratorium baru (Khusus Asisten).
+ * Menambahkan data laboratorium baru (Aslab shared admin).
  * @returns ID dokumen laboratorium yang dibuat
  */
 export async function tambahLaboratorium(
   input: LaboratoriumInput,
-  asisten: { id: string }
+  aslab: { id: string; nama?: string }
 ): Promise<string> {
+  validasiKebijakan(input);
+
   const docRef = await addDoc(collection(db, 'laboratorium'), {
     nama: input.nama.trim(),
+    mataKuliah: input.mataKuliah?.trim() ?? '',
     lokasi: input.lokasi.trim(),
     latitude: Number(input.latitude),
     longitude: Number(input.longitude),
     radius: Number(input.radius),
-    dibuatOleh: asisten.id,
+    gracePeriodMenit: input.gracePeriodMenit ?? GRACE_PERIOD_MENIT_DEFAULT,
+    nominalDenda: input.nominalDenda ?? NOMINAL_DENDA_DEFAULT,
+    aslabId: input.aslabId ?? aslab.id,
+    aslabNama: input.aslabNama ?? aslab.nama ?? null,
+    asprakIds: input.asprakIds ?? [],
+    praktikanIds: input.praktikanIds ?? [],
+    // TODO FR-52: hapus field legacy.
+    dibuatOleh: aslab.id,
+    dibuatPada: serverTimestamp(),
     diperbaruiPada: serverTimestamp(),
   });
   return docRef.id;
@@ -140,20 +195,50 @@ export async function tambahLaboratorium(
 
 /**
  * Mengubah data laboratorium dan mencatat waktu pembaruan.
+ * Hanya field yang diberikan yang ditulis.
  */
 export async function ubahLaboratorium(
   labId: string,
   input: LaboratoriumInput
 ): Promise<void> {
-  const ref = doc(db, 'laboratorium', labId);
-  await updateDoc(ref, {
+  validasiKebijakan(input);
+
+  const payload: Record<string, unknown> = {
     nama: input.nama.trim(),
     lokasi: input.lokasi.trim(),
     latitude: Number(input.latitude),
     longitude: Number(input.longitude),
     radius: Number(input.radius),
     diperbaruiPada: serverTimestamp(),
-  });
+  };
+
+  if (input.mataKuliah !== undefined) payload.mataKuliah = input.mataKuliah.trim();
+  if (input.gracePeriodMenit !== undefined) {
+    payload.gracePeriodMenit = input.gracePeriodMenit;
+  }
+  if (input.nominalDenda !== undefined) payload.nominalDenda = input.nominalDenda;
+  if (input.aslabId !== undefined) payload.aslabId = input.aslabId;
+  if (input.aslabNama !== undefined) payload.aslabNama = input.aslabNama;
+  if (input.asprakIds !== undefined) payload.asprakIds = input.asprakIds;
+  if (input.praktikanIds !== undefined) payload.praktikanIds = input.praktikanIds;
+
+  await updateDoc(doc(db, 'laboratorium', labId), payload);
+}
+
+/**
+ * Menyinkronkan daftar anggota laboratorium (dipakai bulk insert / pindah anggota).
+ * `users.labIds` juga wajib diperbarui pemanggil dalam batch yang sama (FR-50).
+ */
+export async function ubahAnggotaLaboratorium(
+  labId: string,
+  anggota: { asprakIds?: string[]; praktikanIds?: string[] }
+): Promise<void> {
+  const payload: Record<string, unknown> = { diperbaruiPada: serverTimestamp() };
+  if (anggota.asprakIds !== undefined) payload.asprakIds = anggota.asprakIds;
+  if (anggota.praktikanIds !== undefined) {
+    payload.praktikanIds = anggota.praktikanIds;
+  }
+  await updateDoc(doc(db, 'laboratorium', labId), payload);
 }
 
 /**

@@ -203,5 +203,64 @@ service cloud.firestore {
       allow get: if true;
       allow list, create, update, delete: if false;
     }
+
+    // ============================================================
+    // 3. Laboratorium (FR-34, FR-35, FR-47, SRS-40, SRS-56)
+    // Shared admin: semua Aslab boleh CRUD seluruh lab.
+    // ============================================================
+
+    match /laboratorium/{labId} {
+      allow read: if isSignedIn();
+
+      allow create: if isAslab()
+        && request.resource.data.keys().hasOnly([
+          'nama', 'mataKuliah', 'lokasi', 'latitude', 'longitude', 'radius',
+          'gracePeriodMenit', 'nominalDenda', 'aslabId', 'aslabNama',
+          'asprakIds', 'praktikanIds', 'dibuatOleh', 'dibuatPada', 'diperbaruiPada'
+        ])
+        && request.resource.data.aslabId == request.auth.uid
+        && request.resource.data.dibuatOleh == request.auth.uid
+        && request.resource.data.dibuatPada == request.time
+        && request.resource.data.diperbaruiPada == request.time
+        && isLabValid(request.resource.data);
+
+      allow update: if isAslab()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'nama', 'mataKuliah', 'lokasi', 'latitude', 'longitude', 'radius',
+          'gracePeriodMenit', 'nominalDenda', 'aslabId', 'aslabNama',
+          'asprakIds', 'praktikanIds', 'diperbaruiPada'
+        ])
+        && isLabValid(request.resource.data);
+
+      allow delete: if isAslab();
+    }
+
+    // ============================================================
+    // 4. Kelas (FR-21, FR-52, SRS-49, SRS-63)
+    // ============================================================
+
+    match /kelas/{kelasId} {
+      allow read: if isSignedIn();
+
+      allow create: if isLabAsprak(request.resource.data.labId)
+        && request.resource.data.keys().hasOnly([
+          'nama', 'mataKuliah', 'labId', 'labNama', 'asprakId', 'asprakNama',
+          'asistenId', 'asistenNama', 'dibuatPada'
+        ])
+        && request.resource.data.dibuatPada == request.time
+        && isKelasValid(request.resource.data);
+
+      // Cek lab lama DAN lab baru agar Asprak tidak bisa "membajak" kelas
+      // milik lab lain dengan mengubah labId.
+      allow update: if isLabAsprak(resource.data.labId)
+        && isLabAsprak(request.resource.data.labId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'nama', 'mataKuliah', 'labId', 'labNama', 'asprakId', 'asprakNama',
+          'asistenId', 'asistenNama'
+        ])
+        && isKelasValid(request.resource.data);
+
+      allow delete: if isLabAsprak(resource.data.labId);
+    }
   }
 }

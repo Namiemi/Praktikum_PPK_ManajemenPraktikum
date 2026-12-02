@@ -36,6 +36,7 @@ yarn-error.*
 !.env.example
 backend/.env
 backend/.env.*
+!backend/.env.example
 
 # Firebase & backend secrets (dibagikan lewat chat pribadi, jangan di-commit)
 google-services.json

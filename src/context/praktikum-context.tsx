@@ -144,7 +144,11 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     const selesaiMuat = () => setLoading(false);
 
     // Sub-listener presensi + kode untuk sesi yang sudah pernah dibuka.
-    const pasangListenerSesi = (list: SesiPraktikum[]) => {
+    // Kode rahasia hanya boleh dibaca Asprak (FR-46, §6.1); Aslab tidak berlangganan.
+    const pasangListenerSesi = (
+      list: SesiPraktikum[],
+      includeKode: boolean
+    ) => {
       list.forEach((sesi) => {
         if (sesi.status === 'BELUM_DIBUKA') return;
 
@@ -152,7 +156,7 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
         if (sesiListenersRef.current[listenerKey]) return;
 
         const unsubKode =
-          sesi.status === 'DIBUKA'
+          includeKode && sesi.status === 'DIBUKA'
             ? subscribeKode(sesi.id, (kode) => {
                 if (kode) {
                   setKodeMap((prev) => ({ ...prev, [sesi.id]: kode }));
@@ -202,7 +206,7 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
           (list) => {
             setSemuaSesiList(list);
             setRawSesiList(list);
-            pasangListenerSesi(list);
+            pasangListenerSesi(list, false);
             selesaiMuat();
           },
           handleError
@@ -233,7 +237,7 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
               uid,
               (list) => {
                 setRawSesiList(list);
-                pasangListenerSesi(list);
+                pasangListenerSesi(list, true);
                 selesaiMuat();
               },
               handleError
@@ -256,7 +260,7 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
             daftarLabIds,
             (list) => {
               setRawSesiList(list);
-              pasangListenerSesi(list);
+              pasangListenerSesi(list, true);
               selesaiMuat();
             },
             handleError
@@ -410,10 +414,10 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
   const bukaSesi = async (
     sesiId: string
   ): Promise<ActionResult<SesiPraktikum>> => {
-    if (!currentUser || kelompokPeran(currentUser.peran) === 'praktikan') {
+    if (!currentUser || kelompokPeran(currentUser.peran) !== 'asprak') {
       return {
         success: false,
-        message: 'Hanya Aslab atau Asprak yang dapat membuka sesi praktikum.',
+        message: 'Hanya Asprak yang dapat membuka sesi praktikum.',
       };
     }
 
@@ -463,10 +467,10 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
   const tutupSesi = async (
     sesiId: string
   ): Promise<ActionResult<SesiPraktikum>> => {
-    if (!currentUser || kelompokPeran(currentUser.peran) === 'praktikan') {
+    if (!currentUser || kelompokPeran(currentUser.peran) !== 'asprak') {
       return {
         success: false,
-        message: 'Hanya Aslab atau Asprak yang dapat menutup sesi praktikum.',
+        message: 'Hanya Asprak yang dapat menutup sesi praktikum.',
       };
     }
 

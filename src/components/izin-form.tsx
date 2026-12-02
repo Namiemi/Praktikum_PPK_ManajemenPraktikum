@@ -1,6 +1,6 @@
 /**
  * @file izin-form.tsx
- * @description Form pengajuan izin: pilih sesi, isi alasan, konfirmasi (FR-28).
+ * @description Form pengajuan izin: pilih sesi lewat dropdown, isi alasan, konfirmasi (FR-28, FR-53).
  * Alasan diklasifikasikan model AI lokal sebelum disimpan (FR-29).
  */
 
@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 
 import { ConfirmModal } from '@/components/confirm-modal';
+import { DropdownSelect } from '@/components/dropdown-select';
 import { FormField } from '@/components/form-field';
 import { usePraktikum } from '@/context/praktikum-context';
 import { klasifikasiAlasan } from '@/services/ai';
@@ -70,41 +71,23 @@ export function IzinForm({ sesiPilihan, sesiIdAwal, onSuccess }: IzinFormProps) 
 
   return (
     <View style={styles.card}>
-      <Text style={styles.label}>
-        Sesi Praktikum <Text style={styles.wajib}>*</Text>
-      </Text>
-      <View style={styles.sesiList}>
-        {sesiPilihan.map((sesi) => {
-          const aktif = sesi.id === sesiId;
-          return (
-            <Pressable
-              key={sesi.id}
-              style={[styles.sesiItem, aktif && styles.sesiItemAktif]}
-              onPress={() => {
-                setSesiId(sesi.id);
-                setErrorSesi(null);
-              }}
-              disabled={submitting}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: aktif, disabled: submitting }}
-              accessibilityLabel={`${sesi.mataKuliah} pertemuan ${sesi.pertemuan}`}
-            >
-              <View style={[styles.radio, aktif && styles.radioAktif]}>
-                {aktif ? <View style={styles.radioDot} /> : null}
-              </View>
-              <View style={styles.sesiInfo}>
-                <Text style={styles.sesiJudul}>
-                  {sesi.mataKuliah} · Pertemuan {sesi.pertemuan}
-                </Text>
-                <Text style={styles.sesiMeta}>
-                  {formatDateIndo(sesi.tanggal)} · {sesi.jamMulai} - {sesi.jamSelesai} WIB
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-      {errorSesi ? <Text style={styles.error}>{errorSesi}</Text> : null}
+      <DropdownSelect
+        label="Sesi Praktikum"
+        required
+        placeholder="Pilih sesi yang ingin diajukan izin"
+        opsi={sesiPilihan.map((sesi) => ({
+          value: sesi.id,
+          label: `${sesi.mataKuliah} · Pertemuan ${sesi.pertemuan}`,
+          deskripsi: `Kelas ${sesi.kelas} · ${formatDateIndo(sesi.tanggal)} · ${sesi.jamMulai} - ${sesi.jamSelesai} WIB`,
+        }))}
+        value={sesiId}
+        onChange={(id) => {
+          setSesiId(id);
+          setErrorSesi(null);
+        }}
+        error={errorSesi}
+        disabled={submitting}
+      />
 
       <View style={styles.alasanWrap}>
         <FormField
@@ -178,63 +161,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E6E4DD',
     padding: 18,
-  },
-  label: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#2E3E2E',
-    marginBottom: 8,
-  },
-  wajib: {
-    color: '#9E3B2B',
-  },
-  sesiList: {
-    gap: 8,
-  },
-  sesiItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E6E4DD',
-    backgroundColor: '#FAF9F5',
-  },
-  sesiItemAktif: {
-    borderColor: '#344E38',
-    backgroundColor: '#EDF3E6',
-  },
-  radio: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#A0A79A',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioAktif: {
-    borderColor: '#344E38',
-  },
-  radioDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#344E38',
-  },
-  sesiInfo: {
-    flex: 1,
-  },
-  sesiJudul: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1C281C',
-  },
-  sesiMeta: {
-    fontSize: 12,
-    color: '#5A6B5A',
-    marginTop: 2,
   },
   error: {
     marginTop: 6,

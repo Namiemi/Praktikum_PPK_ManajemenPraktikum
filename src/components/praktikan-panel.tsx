@@ -34,8 +34,15 @@ export function PraktikanPanel({ sesi }: PraktikanPanelProps) {
         <View style={styles.hadirBadge}>
           <CheckIcon size={18} color="#2D3E2D" />
         </View>
-        <Text style={styles.judulHadir}>Presensi Tercatat</Text>
-        <Text style={styles.teksHadir}>Pukul {presensiSaya.waktuPresensi} WIB</Text>
+        <Text style={styles.judulHadir}>
+          {presensiSaya.terlambat ? 'Presensi Tercatat (Terlambat)' : 'Presensi Tercatat'}
+        </Text>
+        <Text style={styles.teksHadir}>
+          Pukul {presensiSaya.waktuPresensi} WIB
+          {presensiSaya.terlambat
+            ? ` · terlambat ${presensiSaya.menitTerlambat ?? 0} menit, cek tagihan denda di Riwayat`
+            : ' · tepat waktu'}
+        </Text>
       </View>
     );
   } else if (izinSaya?.status === 'diterima') {
@@ -43,7 +50,7 @@ export function PraktikanPanel({ sesi }: PraktikanPanelProps) {
       <View style={[styles.card, styles.cardIzin]}>
         <Text style={styles.judulIzin}>Izin Diterima</Text>
         <Text style={styles.teksIzin}>
-          Anda tercatat izin pada sesi ini, tidak perlu melakukan presensi.
+          Anda tercatat tidak hadir dengan izin (bebas denda), tidak perlu melakukan presensi.
         </Text>
       </View>
     );

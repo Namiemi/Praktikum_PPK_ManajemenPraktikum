@@ -262,5 +262,150 @@ service cloud.firestore {
 
       allow delete: if isLabAsprak(resource.data.labId);
     }
+
+    // ============================================================
+    // 5. Sesi (FR-21, FR-22, FR-52, SRS-53, SRS-63)
+    // ============================================================
+
+    match /sesi/{sesiId} {
+      // Peta & subscribeSemuaSesi() membaca semua sesi lintas lab untuk
+      // ketiga peran (FR-39). Penulisan tetap dibatasi per lab.
+      allow read: if isSignedIn();
+
+      allow create: if isKelasAsprak(request.resource.data.kelasId)
+        && request.resource.data.keys().hasOnly([
+          'mataKuliah', 'pertemuan', 'topik', 'kelasId', 'kelas',
+          'tanggal', 'jamMulai', 'jamSelesai', 'ruang', 'labId', 'catatan',
+          'asprakId', 'asprakNama', 'asistenId', 'asistenNama',
+          'status', 'dibuatPada'
+        ])
+        && request.resource.data.status == 'BELUM_DIBUKA'
+        && request.resource.data.dibuatPada == request.time
+        && isSesiRincianValid(request.resource.data)
+        && exists(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId))
+        && request.resource.data.asprakId is string
+        && request.resource.data.asprakNama is string
+        // TODO FR-52: field legacy, dihapus setelah layar asisten migrasi.
+        && request.resource.data.asistenId is string
+        && request.resource.data.asistenNama is string;
+
+      allow update: if isKelasAsprak(resource.data.kelasId)
+        && isKelasAsprak(request.resource.data.kelasId)
+        && (
+          // BELUM_DIBUKA -> DIBUKA (bukaSesi)
+          (
+            resource.data.status == 'BELUM_DIBUKA'
+            && request.resource.data.status == 'DIBUKA'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'dibukaPada', 'acuanMulai', 'batasToleransi'])
+            && request.resource.data.dibukaPada == request.time
+            && request.resource.data.acuanMulai is timestamp
+            && request.resource.data.batasToleransi is timestamp
+            && request.resource.data.batasToleransi >= request.resource.data.acuanMulai
+          )
+          ||
+          // DIBUKA -> DITUTUP (tutupSesi)
+          (
+            resource.data.status == 'DIBUKA'
+            && request.resource.data.status == 'DITUTUP'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'ditutupPada'])
+            && request.resource.data.ditutupPada == request.time
+          )
+          ||
+          // Ubah rincian hanya selama BELUM_DIBUKA.
+          (
+            resource.data.status == 'BELUM_DIBUKA'
+            && request.resource.data.status == 'BELUM_DIBUKA'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'mataKuliah', 'pertemuan', 'topik', 'kelasId', 'kelas',
+              'tanggal', 'jamMulai', 'jamSelesai', 'ruang', 'labId', 'catatan'
+            ])
+            && isSesiRincianValid(request.resource.data)
+            && exists(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId))
+          )
+        );
+
+      // Sesi DIBUKA/DITUTUP tidak boleh dihapus agar presensi, tagihan, dan
+      // riwayat pembayaran tetap punya referensi (FR-46, FR-52).
+      allow delete: if isKelasAsprak(resource.data.kelasId)
+        && resource.data.status == 'BELUM_DIBUKA';
+
+      // Kode rahasia presensi: HANYA Asprak anggota lab kelas (§6.1).
+      // Aslab sengaja tidak diberi akses baca/tulis kode.
+      match /rahasia/{docId} {
+        allow read: if isKelasAsprak(sesiDoc(sesiId).kelasId);
+
+        allow create, update: if isKelasAsprak(sesiDoc(sesiId).kelasId)
+          && request.resource.data.keys().hasOnly(['kode'])
+          && request.resource.data.kode is string
+          && request.resource.data.kode.size() == 4;
+
+        // hapusSesi() menghapus rahasia/kode + sesi dalam satu batch.
+        allow delete: if isKelasAsprak(sesiDoc(sesiId).kelasId)
+          && sesiDoc(sesiId).status == 'BELUM_DIBUKA';
+      }
+
+      // ============================================================
+      // Presensi (FR-26, FR-37, FR-54, SRS-21, SRS-38, SRS-64, SRS-65)
+      // ============================================================
+
+      match /presensi/{uid} {
+        allow read: if isSignedIn() && (
+          request.auth.uid == uid
+          || isAslab()
+          || isKelasAsprak(sesiDoc(sesiId).kelasId)
+        );
+
+        allow create: if isPraktikan()
+          && request.auth.uid == uid
+          && request.resource.data.praktikanId == uid
+          && request.resource.data.keys().hasOnly([
+            'praktikanId', 'praktikanNama', 'praktikanNim', 'kode', 'waktu',
+            'latitude', 'longitude', 'jarakMeter', 'dalamRadius',
+            'terlambat', 'menitTerlambat', 'acuanMulai', 'batasToleransi'
+          ])
+          // Anggota praktikanIds lab kelas.
+          && isKelasPraktikan(sesiDoc(sesiId).kelasId)
+          && sesiDoc(sesiId).status == 'DIBUKA'
+          && request.resource.data.kode is string
+          && request.resource.data.kode
+               == get(/databases/$(database)/documents/sesi/$(sesiId)/rahasia/kode).data.kode
+          // Anti manipulasi jam HP: server time dan keterlambatan dihitung
+          // terhadap snapshot batasToleransi sesi (§6.4 edge case 1).
+          && request.resource.data.waktu == request.time
+          && sesiDoc(sesiId).batasToleransi is timestamp
+          && request.resource.data.terlambat is bool
+          && request.resource.data.terlambat
+               == (request.time > sesiDoc(sesiId).batasToleransi)
+          && request.resource.data.menitTerlambat is number
+          && request.resource.data.menitTerlambat >= 0
+          && request.resource.data.acuanMulai is timestamp
+          && request.resource.data.batasToleransi is timestamp
+          // Validasi lokasi: jarak laporan harus dalam radius lab sesi.
+          && sesiDoc(sesiId).labId is string
+          && request.resource.data.latitude is number
+          && request.resource.data.latitude >= -90
+          && request.resource.data.latitude <= 90
+          && request.resource.data.longitude is number
+          && request.resource.data.longitude >= -180
+          && request.resource.data.longitude <= 180
+          && request.resource.data.jarakMeter is number
+          && request.resource.data.jarakMeter >= 0
+          && request.resource.data.jarakMeter
+               <= labDoc(sesiDoc(sesiId).labId).radius
+          && request.resource.data.dalamRadius == true
+          // Proteksi silang: izin yang sudah diterima membatalkan presensi.
+          && (
+            !exists(/databases/$(database)/documents/izin/$(sesiId + '_' + uid))
+            || get(/databases/$(database)/documents/izin/$(sesiId + '_' + uid)).data.status
+                 != 'diterima'
+          );
+
+        // Anti presensi ganda & integritas riwayat: klien tidak boleh
+        // mengubah/menghapus presensi.
+        allow update, delete: if false;
+      }
+    }
   }
 }

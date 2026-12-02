@@ -22,7 +22,7 @@ import { useAuth } from '@/context/auth-context';
 import { validateEmail, validatePassword } from '@/utils/validation';
 
 export default function LoginScreen() {
-  const { login } = useAuth();
+  const { login, error: authError, clearError } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,8 +32,16 @@ export default function LoginScreen() {
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const visibleError = generalError || authError;
+
+  const clearErrors = () => {
+    if (generalError) setGeneralError(null);
+    if (authError) clearError();
+  };
+
   const handleLogin = async () => {
     setGeneralError(null);
+    if (authError) clearError();
 
     const errEmail = validateEmail(email);
     const errPassword = validatePassword(password);
@@ -87,9 +95,9 @@ export default function LoginScreen() {
             </Text>
           </View>
 
-          {generalError ? (
+          {visibleError ? (
             <View style={styles.errorBox}>
-              <Text style={styles.generalErrorText}>{generalError}</Text>
+              <Text style={styles.generalErrorText}>{visibleError}</Text>
             </View>
           ) : null}
 
@@ -101,7 +109,7 @@ export default function LoginScreen() {
               onChangeText={(text) => {
                 setEmail(text);
                 if (emailError) setEmailError(null);
-                if (generalError) setGeneralError(null);
+                clearErrors();
               }}
               keyboardType="email-address"
               autoCapitalize="none"
@@ -117,7 +125,7 @@ export default function LoginScreen() {
               onChangeText={(text) => {
                 setPassword(text);
                 if (passwordError) setPasswordError(null);
-                if (generalError) setGeneralError(null);
+                clearErrors();
               }}
               isPassword
               error={passwordError}
@@ -146,7 +154,10 @@ export default function LoginScreen() {
           <View style={styles.footer}>
             <Text style={styles.footerText}>Belum memiliki akun?</Text>
             <Pressable
-              onPress={() => router.push('/(auth)/register')}
+              onPress={() => {
+                clearErrors();
+                router.push('/(auth)/register');
+              }}
               accessibilityRole="button"
               accessibilityLabel="Daftar Akun Baru"
             >

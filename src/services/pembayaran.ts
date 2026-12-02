@@ -21,8 +21,7 @@ import {
   TransaksiPembayaran,
 } from '@/types';
 
-/** Batas nilai `in` Firestore. */
-const BATAS_QUERY_IN = 10;
+/** Batas waktu request ke backend pembayaran. */
 const TIMEOUT_MS = 20_000;
 
 /** Respons `POST /api/payments/create`. */
@@ -263,33 +262,6 @@ export function subscribeSemuaPembayaran(
 ): () => void {
   return subscribePembayaranQuery(
     query(collection(db, 'pembayaran')),
-    callback,
-    onError
-  );
-}
-
-/**
- * Berlangganan transaksi pembayaran laboratorium-laboratorium Asprak.
- */
-export function subscribePembayaranByLabIds(
-  labIds: readonly string[],
-  callback: (list: TransaksiPembayaran[]) => void,
-  onError?: (err: unknown) => void
-): () => void {
-  if (labIds.length === 0) {
-    callback([]);
-    return () => {};
-  }
-
-  if (labIds.length > BATAS_QUERY_IN) {
-    return subscribeSemuaPembayaran(
-      (list) => callback(list.filter((p) => labIds.includes(p.labId))),
-      onError
-    );
-  }
-
-  return subscribePembayaranQuery(
-    query(collection(db, 'pembayaran'), where('labId', 'in', [...labIds])),
     callback,
     onError
   );

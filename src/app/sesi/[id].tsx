@@ -46,7 +46,8 @@ export default function DetailSesiScreen() {
     );
   }
 
-  const isAsisten = currentUser?.peran === 'asisten';
+  const isAsisten =
+    currentUser?.peran === 'asprak' || currentUser?.peran === 'asisten';
 
   return (
     <ScrollView
@@ -91,8 +92,10 @@ export default function DetailSesiScreen() {
             <Text style={styles.infoValue}>{sesi.ruang}</Text>
           </View>
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Asisten</Text>
-            <Text style={styles.infoValue}>{sesi.asistenNama}</Text>
+            <Text style={styles.infoLabel}>Asprak</Text>
+            <Text style={styles.infoValue}>
+              {sesi.asprakNama || sesi.asistenNama}
+            </Text>
           </View>
 
           {sesi.jamBuka && (
@@ -132,7 +135,11 @@ export default function DetailSesiScreen() {
 
       {/* Panel Bawah Sesuai Peran Aktif */}
       <View style={styles.panelContainer}>
-        {isAsisten ? <AsistenPanel sesi={sesi} /> : <PraktikanPanel sesi={sesi} />}
+        {isAsisten ? (
+          <AsistenPanel sesi={sesi} />
+        ) : currentUser?.peran === 'praktikan' ? (
+          <PraktikanPanel sesi={sesi} />
+        ) : null}
       </View>
 
       {/* Bottom Sheet Info Catatan Sesi */}

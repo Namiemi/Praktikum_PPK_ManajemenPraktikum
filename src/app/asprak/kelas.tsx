@@ -20,27 +20,27 @@ import {
   TrashIcon,
   UsersIcon,
 } from '@/components/icons/praktikum-theme-icons';
-import { KelasFormModal, PesertaKelasModal } from '@/components/kelas-form';
+import { KelasFormModal } from '@/components/kelas-form';
 import { LoadingState } from '@/components/loading-state';
+import {
+  PaginationControls,
+  usePagination,
+} from '@/components/pagination-controls';
 import { useKelolaKelas } from '@/hooks/use-kelola-kelas';
 
 /**
- * Halaman Kelola Kelas & Peserta Praktikum untuk Asisten (FR-21).
+ * Halaman Kelola Kelas untuk Asprak (FR-21, FR-52). Peserta diatur Aslab per laboratorium.
  */
 export default function KelolaKelasScreen() {
   const {
     currentUser,
     kelasList,
+    labTugas,
     loading,
     error,
     retry,
     formOpen,
     editingKelas,
-    pesertaKelas,
-    searchQuery,
-    setSearchQuery,
-    filteredPraktikan,
-    togglingUid,
     deletingKelas,
     submitting,
     actionError,
@@ -52,10 +52,8 @@ export default function KelolaKelasScreen() {
     handleRequestHapus,
     handleCancelHapus,
     handleConfirmHapus,
-    handleOpenPeserta,
-    handleClosePeserta,
-    handleTogglePeserta,
   } = useKelolaKelas();
+  const pagination = usePagination(kelasList);
 
   if (loading) {
     return <LoadingState pesan="Memuat daftar kelas..." />;
@@ -72,7 +70,7 @@ export default function KelolaKelasScreen() {
       </View>
 
       <FlatList
-        data={kelasList}
+        data={pagination.itemsHalaman}
         style={styles.list}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
@@ -86,7 +84,7 @@ export default function KelolaKelasScreen() {
                 size={38}
               />
               <Text style={styles.profileName}>
-                {currentUser?.nama ?? 'Asisten Praktikum'}
+                {currentUser?.nama ?? 'Asprak'}
               </Text>
             </View>
 
@@ -106,7 +104,7 @@ export default function KelolaKelasScreen() {
               </Pressable>
             </View>
 
-            {actionError && !formOpen && !pesertaKelas && !deletingKelas ? (
+            {actionError && !formOpen && !deletingKelas ? (
               <View style={styles.errorBanner}>
                 <Text style={styles.errorBannerText}>{actionError}</Text>
               </View>
@@ -114,7 +112,7 @@ export default function KelolaKelasScreen() {
           </View>
         }
         renderItem={({ item }) => {
-          const jumlahPeserta = getJumlahPeserta(item.id);
+          const jumlahPeserta = getJumlahPeserta(item);
           return (
             <View style={styles.card}>
               <View style={styles.cardHeaderRow}>
@@ -129,25 +127,12 @@ export default function KelolaKelasScreen() {
               <View style={styles.infoRow}>
                 <UsersIcon size={13} color="#5A6B5A" />
                 <Text style={styles.subInfoText}>
+                  {item.labNama ? `${item.labNama} · ` : ''}
                   {jumlahPeserta} Praktikan Terdaftar
                 </Text>
               </View>
 
               <View style={styles.actionRow}>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.actionPill,
-                    styles.pesertaPill,
-                    pressed && styles.pressed,
-                  ]}
-                  onPress={() => handleOpenPeserta(item)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Atur peserta kelas ${item.nama}`}
-                >
-                  <UsersIcon size={13} color="#2D3E2D" />
-                  <Text style={styles.pesertaPillText}>Peserta</Text>
-                </Pressable>
-
                 <Pressable
                   style={({ pressed }) => [
                     styles.actionPill,
@@ -189,26 +174,26 @@ export default function KelolaKelasScreen() {
             <Text style={styles.emptyTitle}>Belum Ada Kelas</Text>
           </View>
         }
+        ListFooterComponent={
+          <PaginationControls
+            halaman={pagination.halaman}
+            totalHalaman={pagination.totalHalaman}
+            totalItem={pagination.totalItem}
+            labelItem="kelas"
+            onSebelumnya={pagination.sebelumnya}
+            onBerikutnya={pagination.berikutnya}
+          />
+        }
       />
 
       <KelasFormModal
         visible={formOpen}
         editingKelas={editingKelas}
+        labTugas={labTugas}
         submitting={submitting}
         errorMessage={actionError}
         onSubmit={handleSimpanKelas}
         onClose={handleCloseForm}
-      />
-
-      <PesertaKelasModal
-        kelas={pesertaKelas}
-        praktikanList={filteredPraktikan}
-        searchQuery={searchQuery}
-        onChangeSearch={setSearchQuery}
-        togglingUid={togglingUid}
-        errorMessage={actionError}
-        onTogglePeserta={handleTogglePeserta}
-        onClose={handleClosePeserta}
       />
 
       <ConfirmModal
@@ -216,7 +201,7 @@ export default function KelolaKelasScreen() {
         title="Hapus Kelas?"
         message={
           deletingKelas
-            ? `Hapus '${deletingKelas.mataKuliah} - Kelas ${deletingKelas.nama}'? Peserta terdaftar akan dilepas dari kelas ini.`
+            ? `Hapus '${deletingKelas.mataKuliah} - Kelas ${deletingKelas.nama}'? Sesi dan riwayat presensi kelas ini tetap tersimpan.`
             : ''
         }
         confirmText="Ya, Hapus"
@@ -371,14 +356,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: 999,
-  },
-  pesertaPill: {
-    backgroundColor: '#E5EAD7',
-  },
-  pesertaPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#2D3E2D',
   },
   editPill: {
     backgroundColor: '#F5F2EB',

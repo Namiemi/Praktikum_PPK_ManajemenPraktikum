@@ -5,7 +5,15 @@ import {
   CheckIcon,
   EmptyAttendanceIllustration,
 } from '@/components/icons/praktikum-theme-icons';
+import {
+  PaginationControls,
+  usePagination,
+} from '@/components/pagination-controls';
 import { Izin, Presensi, StatusSesi } from '@/types';
+
+type BarisRekap =
+  | { jenis: 'hadir'; data: Presensi }
+  | { jenis: 'izin'; data: Izin };
 
 export interface RekapKehadiranCardProps {
   daftarHadir: Presensi[];
@@ -16,7 +24,9 @@ export interface RekapKehadiranCardProps {
 
 /**
  * Kartu Rekap Kehadiran Praktikan (FR-09 & SRS-09, SRS-12, FR-23).
- * Menampilkan counter x/y, progress bar, empty state daun botani, daftar hadir, dan izin diterima.
+ * Menampilkan counter x/y, progress bar, empty state, daftar hadir dengan badge
+ * Tepat Waktu / Terlambat (+X mnt), serta izin diterima sebagai "Izin (Bebas Denda)"
+ * tanpa dihitung hadir (FR-52, SRS-67). Daftar dibatasi 8 baris per halaman.
  */
 export function RekapKehadiranCard({
   daftarHadir,
@@ -31,6 +41,13 @@ export function RekapKehadiranCard({
       ? Math.min(100, Math.round((jumlahHadir / totalPraktikan) * 100))
       : 0;
   const isSesiDitutup = statusSesi === 'DITUTUP';
+  const jumlahTerlambat = daftarHadir.filter((p) => p.terlambat).length;
+
+  const baris: BarisRekap[] = [
+    ...daftarHadir.map((data) => ({ jenis: 'hadir' as const, data })),
+    ...daftarIzin.map((data) => ({ jenis: 'izin' as const, data })),
+  ];
+  const pagination = usePagination(baris);
 
   return (
     <View style={styles.card}>
@@ -40,6 +57,7 @@ export function RekapKehadiranCard({
         <Text style={styles.counterSecondary}>
           {' '}
           / {totalPraktikan} Praktikan Hadir
+          {jumlahTerlambat > 0 ? ` • ${jumlahTerlambat} Terlambat` : ''}
           {jumlahIzin > 0 ? ` • ${jumlahIzin} Izin` : ''}
         </Text>
       </View>
@@ -59,63 +77,79 @@ export function RekapKehadiranCard({
         </View>
       ) : (
         <View style={styles.listContainer}>
-          {daftarHadir.map((item, index) => (
-            <View
-              key={item.id}
-              style={[
-                styles.attendeeRow,
-                (index < jumlahHadir - 1 || jumlahIzin > 0) &&
-                  styles.attendeeDivider,
-              ]}
-            >
-              <View
-                style={[
-                  styles.avatarBadge,
-                  isSesiDitutup
-                    ? styles.avatarBadgeClosed
-                    : styles.avatarBadgeOpen,
-                ]}
-              >
-                {!isSesiDitutup && <CheckIcon size={14} color="#384D32" />}
-              </View>
-
-              <View style={styles.attendeeInfo}>
-                <Text style={styles.attendeeName}>{item.praktikanNama}</Text>
-                <Text style={styles.attendeeMeta}>
-                  ({item.praktikanNim}) - {item.waktuPresensi}
-                </Text>
-              </View>
-
-              {!isSesiDitutup && (
-                <View style={styles.trailingCheck}>
-                  <CheckIcon size={15} color="#4A5D4A" />
+          {pagination.itemsHalaman.map((item, index) => {
+            const terakhir = index === pagination.itemsHalaman.length - 1;
+            if (item.jenis === 'izin') {
+              return (
+                <View
+                  key={`izin-${item.data.id}`}
+                  style={[styles.attendeeRow, !terakhir && styles.attendeeDivider]}
+                >
+                  <View style={[styles.avatarBadge, styles.avatarBadgeIzin]} />
+                  <View style={styles.attendeeInfo}>
+                    <Text style={styles.attendeeName}>{item.data.praktikanNama}</Text>
+                    <Text style={styles.attendeeMeta}>
+                      ({item.data.praktikanNim}) - Tidak hadir dengan izin
+                    </Text>
+                  </View>
+                  <View style={styles.izinPill}>
+                    <Text style={styles.izinPillText}>Izin (Bebas Denda)</Text>
+                  </View>
                 </View>
-              )}
-            </View>
-          ))}
+              );
+            }
 
-          {daftarIzin.map((item, index) => (
-            <View
-              key={item.id}
-              style={[
-                styles.attendeeRow,
-                index < jumlahIzin - 1 && styles.attendeeDivider,
-              ]}
-            >
-              <View style={[styles.avatarBadge, styles.avatarBadgeIzin]} />
+            const presensi = item.data;
+            return (
+              <View
+                key={presensi.id}
+                style={[styles.attendeeRow, !terakhir && styles.attendeeDivider]}
+              >
+                <View
+                  style={[
+                    styles.avatarBadge,
+                    isSesiDitutup ? styles.avatarBadgeClosed : styles.avatarBadgeOpen,
+                  ]}
+                >
+                  {!isSesiDitutup && <CheckIcon size={14} color="#384D32" />}
+                </View>
 
-              <View style={styles.attendeeInfo}>
-                <Text style={styles.attendeeName}>{item.praktikanNama}</Text>
-                <Text style={styles.attendeeMeta}>
-                  ({item.praktikanNim}) - Izin diterima
-                </Text>
+                <View style={styles.attendeeInfo}>
+                  <Text style={styles.attendeeName}>{presensi.praktikanNama}</Text>
+                  <Text style={styles.attendeeMeta}>
+                    ({presensi.praktikanNim}) - {presensi.waktuPresensi}
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.statusPill,
+                    presensi.terlambat ? styles.terlambatPill : styles.tepatPill,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.statusPillText,
+                      presensi.terlambat ? styles.terlambatText : styles.tepatText,
+                    ]}
+                  >
+                    {presensi.terlambat
+                      ? `Terlambat (+${presensi.menitTerlambat ?? 0} mnt)`
+                      : 'Tepat Waktu'}
+                  </Text>
+                </View>
               </View>
+            );
+          })}
 
-              <View style={styles.izinPill}>
-                <Text style={styles.izinPillText}>IZIN</Text>
-              </View>
-            </View>
-          ))}
+          <PaginationControls
+            halaman={pagination.halaman}
+            totalHalaman={pagination.totalHalaman}
+            totalItem={pagination.totalItem}
+            labelItem="praktikan"
+            onSebelumnya={pagination.sebelumnya}
+            onBerikutnya={pagination.berikutnya}
+          />
         </View>
       )}
     </View>
@@ -123,6 +157,28 @@ export function RekapKehadiranCard({
 }
 
 const styles = StyleSheet.create({
+  statusPill: {
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    marginLeft: 8,
+  },
+  statusPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  tepatPill: {
+    backgroundColor: '#E4F2E4',
+  },
+  tepatText: {
+    color: '#2E7D32',
+  },
+  terlambatPill: {
+    backgroundColor: '#FAE7E4',
+  },
+  terlambatText: {
+    color: '#B3261E',
+  },
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
@@ -219,9 +275,6 @@ const styles = StyleSheet.create({
     color: '#687868',
     fontVariant: ['tabular-nums'],
     marginTop: 2,
-  },
-  trailingCheck: {
-    paddingLeft: 4,
   },
   izinPill: {
     backgroundColor: '#E5EAD7',

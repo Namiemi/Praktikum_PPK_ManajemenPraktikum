@@ -68,14 +68,14 @@ function RouteGuard({ children }: { children: React.ReactNode }) {
         ? ('/aslab/dashboard' as const)
         : peranPraktikan
           ? ('/praktikan/jadwal' as const)
-          : ('/asisten/jadwal' as const);
+          : ('/asprak/jadwal' as const);
 
       // Sudah login: jika berada di halaman login/register atau root, arahkan ke dashboard peran
       if (inAuthGroup || !segments[0]) {
         router.replace(tujuan);
       } else if (segments[0] === 'aslab' && !peranAslab) {
         router.replace(tujuan);
-      } else if (segments[0] === 'asisten' && (peranPraktikan || peranAslab)) {
+      } else if (segments[0] === 'asprak' && (peranPraktikan || peranAslab)) {
         router.replace(tujuan);
       } else if (segments[0] === 'praktikan' && !peranPraktikan) {
         router.replace(tujuan);
@@ -116,7 +116,7 @@ function RootContent() {
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
           <Stack.Screen name="aslab" options={{ headerShown: false }} />
-          <Stack.Screen name="asisten" options={{ headerShown: false }} />
+          <Stack.Screen name="asprak" options={{ headerShown: false }} />
           <Stack.Screen name="praktikan" options={{ headerShown: false }} />
           <Stack.Screen
             name="presensi/[sesiId]"

@@ -38,7 +38,7 @@ export default function AsistenTabLayout() {
       <Tabs.Screen
         name="jadwal"
         options={{
-          title: 'Jadwal Asisten',
+          title: 'Jadwal Asprak',
           headerShown: false,
           tabBarLabel: 'Jadwal',
           tabBarIcon: ({ color, size }) => (
@@ -71,7 +71,7 @@ export default function AsistenTabLayout() {
       <Tabs.Screen
         name="peta"
         options={{
-          title: 'Peta & Lab',
+          title: 'Peta Laboratorium',
           headerShown: false,
           tabBarLabel: 'Peta',
           tabBarIcon: ({ color, size }) => (
@@ -82,7 +82,7 @@ export default function AsistenTabLayout() {
       <Tabs.Screen
         name="profil"
         options={{
-          title: 'Profil Asisten',
+          title: 'Profil Asprak',
           tabBarLabel: 'Profil',
           tabBarIcon: ({ color, size }) => (
             <UserIcon size={size ?? 22} color={color} />

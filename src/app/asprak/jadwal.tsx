@@ -20,10 +20,14 @@ import {
 } from '@/components/icons/praktikum-theme-icons';
 import { LoadingState } from '@/components/loading-state';
 import { JadwalFilterBar } from '@/components/jadwal-filter-bar';
+import {
+  PaginationControls,
+  usePagination,
+} from '@/components/pagination-controls';
 import { SesiFormModal } from '@/components/sesi-form';
 import { useKelolaSesi } from '@/hooks/use-kelola-sesi';
 
-export default function JadwalAsistenScreen() {
+export default function JadwalAsprakScreen() {
   const {
     currentUser,
     kelasList,
@@ -52,6 +56,7 @@ export default function JadwalAsistenScreen() {
     handleCancelHapus,
     handleConfirmHapus,
   } = useKelolaSesi();
+  const pagination = usePagination(filteredSesi);
 
   if (loading) {
     return <LoadingState pesan="Memuat jadwal praktikum..." />;
@@ -68,7 +73,7 @@ export default function JadwalAsistenScreen() {
       </View>
 
       <FlatList
-        data={filteredSesi}
+        data={pagination.itemsHalaman}
         style={styles.list}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
@@ -84,7 +89,7 @@ export default function JadwalAsistenScreen() {
                 size={38}
               />
               <Text style={styles.profileName}>
-                {currentUser?.nama ?? 'Asisten Praktikum'}
+                {currentUser?.nama ?? 'Asprak'}
               </Text>
             </View>
 
@@ -127,10 +132,24 @@ export default function JadwalAsistenScreen() {
               sesi={item}
               onPress={() => router.push(`/sesi/${item.id}`)}
               onEdit={() => handleOpenUbah(item)}
-              onDelete={() => handleRequestHapus(item)}
+              onDelete={
+                item.status === 'BELUM_DIBUKA'
+                  ? () => handleRequestHapus(item)
+                  : undefined
+              }
             />
           </View>
         )}
+        ListFooterComponent={
+          <PaginationControls
+            halaman={pagination.halaman}
+            totalHalaman={pagination.totalHalaman}
+            totalItem={pagination.totalItem}
+            labelItem="jadwal"
+            onSebelumnya={pagination.sebelumnya}
+            onBerikutnya={pagination.berikutnya}
+          />
+        }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <EmptyScheduleIllustration width={205} height={186} />
@@ -166,6 +185,7 @@ export default function JadwalAsistenScreen() {
         editingSesi={editingSesi}
         kelasList={kelasList}
         laboratoriumList={laboratoriumList}
+        sesiList={sesiMilikAsisten}
         submitting={submitting}
         errorMessage={actionError}
         onSubmit={handleSimpanSesi}
@@ -177,7 +197,7 @@ export default function JadwalAsistenScreen() {
         title="Hapus Sesi Praktikum?"
         message={
           deletingSesi
-            ? `Hapus '${deletingSesi.mataKuliah} - Kelas ${deletingSesi.kelas}' (Pertemuan ${deletingSesi.pertemuan})? Seluruh data presensi sesi ini akan ikut terhapus.`
+            ? `Hapus '${deletingSesi.mataKuliah} - Kelas ${deletingSesi.kelas}' (Pertemuan ${deletingSesi.pertemuan})? Sesi belum pernah dibuka, jadi belum ada presensi yang terhapus.`
             : ''
         }
         confirmText="Ya, Hapus"

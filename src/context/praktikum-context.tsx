@@ -700,23 +700,31 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  // FR-24: Putuskan Izin oleh Asprak/Aslab
+  // FR-24 / FR-46: Putuskan Izin hanya oleh Asprak anggota lab terkait.
   const putuskanIzin = async (
     izinId: string,
     keputusan: 'diterima' | 'ditolak',
     catatan?: string
   ): Promise<ActionResult<Izin>> => {
-    if (!currentUser || kelompokPeran(currentUser.peran) === 'praktikan') {
+    if (!currentUser || kelompokPeran(currentUser.peran) !== 'asprak') {
       return {
         success: false,
         message:
-          'Hanya Aslab atau Asprak yang dapat memutuskan pengajuan izin.',
+          'Hanya Asprak anggota laboratorium yang dapat memutuskan pengajuan izin.',
       };
     }
 
     const targetIzin = izinList.find((i) => i.id === izinId);
     if (!targetIzin) {
       return { success: false, message: 'Data permohonan izin tidak ditemukan.' };
+    }
+
+    const labIds = currentUser.labIds ?? [];
+    if (!targetIzin.labId || !labIds.includes(targetIzin.labId)) {
+      return {
+        success: false,
+        message: 'Anda bukan anggota laboratorium pengaju izin ini.',
+      };
     }
 
     try {

@@ -9,13 +9,19 @@ import { Izin, SesiInput, SesiPraktikum, User } from '@/types';
 import { formatDateIndo } from '@/utils';
 
 /**
- * Mengirim notifikasi `SESI_DIBUKA` kepada seluruh praktikan di kelas terkait.
+ * Mengirim notifikasi `SESI_DIBUKA` kepada seluruh praktikan pada lab sesi.
+ * Sprint 4 menentukan penerima lewat `users.labIds`, bukan `kelasId` legacy.
  */
 export async function kirimNotifSesiDibuka(
   sesi: SesiPraktikum,
   praktikanList: User[]
 ): Promise<void> {
-  const penerima = praktikanList.filter((p) => p.kelasId === sesi.kelasId);
+  const labId = sesi.labId;
+  if (!labId) return;
+
+  const penerima = praktikanList.filter((p) =>
+    (p.labIds ?? []).includes(labId)
+  );
   if (penerima.length === 0) return;
 
   const hasil = await Promise.allSettled(
@@ -59,7 +65,8 @@ export function apakahJadwalSesiBerubah(
 }
 
 /**
- * Mengirim notifikasi `JADWAL_DIUBAH` kepada praktikan kelas terkait bila waktu/ruang sesi berubah.
+ * Mengirim notifikasi `JADWAL_DIUBAH` kepada praktikan pada lab lama dan lab baru
+ * sesi (Sprint 4: `users.labIds`).
  */
 export async function kirimNotifJadwalDiubah(
   sesiLama: SesiPraktikum,
@@ -68,9 +75,12 @@ export async function kirimNotifJadwalDiubah(
 ): Promise<void> {
   if (!apakahJadwalSesiBerubah(sesiLama, inputBaru)) return;
 
-  const targetKelasIds = new Set([sesiLama.kelasId, inputBaru.kelasId]);
-  const penerima = praktikanList.filter(
-    (p) => p.kelasId && targetKelasIds.has(p.kelasId)
+  const labIds = new Set<string>();
+  if (sesiLama.labId) labIds.add(sesiLama.labId);
+  if (inputBaru.labId) labIds.add(inputBaru.labId);
+
+  const penerima = praktikanList.filter((p) =>
+    (p.labIds ?? []).some((labId) => labIds.has(labId))
   );
   if (penerima.length === 0) return;
 

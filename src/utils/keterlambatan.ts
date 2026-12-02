@@ -126,3 +126,50 @@ export function evaluasiKeterlambatan(
     batasToleransi,
   };
 }
+
+/**
+ * Mengevaluasi keterlambatan memakai snapshot `acuanMulai` & `batasToleransi`
+ * yang disimpan pada dokumen `sesi` saat `bukaSesi` (FR-54, SRS-64).
+ *
+ * Nilai snapshot adalah sumber kebenaran yang juga divalidasi
+ * `firestore.rules` (`terlambat == request.time > sesi.batasToleransi`), sehingga
+ * perubahan `gracePeriodMenit` laboratorium setelah sesi dibuka tidak boleh
+ * mengubah hasil presensi.
+ *
+ * @throws RangeError bila waktu presensi atau snapshot sesi tidak valid.
+ */
+export function evaluasiKeterlambatanDariSnapshot(
+  waktuPresensi: SumberWaktu,
+  acuanMulai: SumberWaktu,
+  batasToleransi: SumberWaktu
+): HasilEvaluasiKeterlambatan {
+  const waktu = keDate(waktuPresensi);
+  if (!waktu) {
+    throw new RangeError('Waktu presensi tidak valid.');
+  }
+
+  const acuan = keDate(acuanMulai);
+  const batas = keDate(batasToleransi);
+  if (!acuan || !batas) {
+    throw new RangeError(
+      'Snapshot acuanMulai/batasToleransi sesi tidak valid.'
+    );
+  }
+
+  const selisihMs = waktu.getTime() - batas.getTime();
+  if (selisihMs <= 0) {
+    return {
+      terlambat: false,
+      menitTerlambat: 0,
+      acuanMulai: acuan,
+      batasToleransi: batas,
+    };
+  }
+
+  return {
+    terlambat: true,
+    menitTerlambat: Math.ceil(selisihMs / SATU_MENIT_MS),
+    acuanMulai: acuan,
+    batasToleransi: batas,
+  };
+}

@@ -18,14 +18,13 @@ import {
 
 import { db } from '@/lib/firebase';
 import {
-  GRACE_PERIOD_MENIT_DEFAULT,
   Laboratorium,
   Presensi,
   SesiPraktikum,
   User,
 } from '@/types';
 import { getFormattedTime } from '@/utils';
-import { evaluasiKeterlambatan } from '@/utils/keterlambatan';
+import { evaluasiKeterlambatanDariSnapshot } from '@/utils/keterlambatan';
 import { buatIdTagihan, payloadTagihanDenda } from './denda';
 import { payloadNotifikasi } from './notification';
 
@@ -154,18 +153,18 @@ export async function catatPresensi(
     );
   }
 
-  // 3. Hitung keterlambatan terhadap acuan sesi + grace period lab
+  // 3. Hitung keterlambatan dari snapshot sesi (`bukaSesi`), bukan grace lab
+  // yang bisa berubah setelah sesi dibuka (FR-54, SRS-64, FR-46).
   const now = new Date();
-  const gracePeriodMenit =
-    typeof laboratorium.gracePeriodMenit === 'number'
-      ? laboratorium.gracePeriodMenit
-      : GRACE_PERIOD_MENIT_DEFAULT;
-  const hasilKeterlambatan = evaluasiKeterlambatan(
+  if (!sesi.acuanMulai || !sesi.batasToleransi) {
+    throw new Error(
+      'Sesi praktikum belum memiliki acuan keterlambatan. Minta Asprak membuka ulang sesi.'
+    );
+  }
+  const hasilKeterlambatan = evaluasiKeterlambatanDariSnapshot(
     now,
-    sesi.tanggal,
-    sesi.jamMulai,
-    sesi.dibukaPada ?? sesi.acuanMulai ?? null,
-    gracePeriodMenit
+    sesi.acuanMulai,
+    sesi.batasToleransi
   );
 
   const nominalDenda =

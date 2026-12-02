@@ -78,6 +78,16 @@ export function subscribePraktikan(
 }
 
 /**
+ * Berlangganan daftar seluruh asprak yang terdaftar di sistem (Aslab, FR-49/FR-50).
+ */
+export function subscribeAsprak(
+  callback: (asprakList: User[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  return subscribeByPeran('asprak', callback, onError);
+}
+
+/**
  * Berlangganan daftar praktikan anggota laboratorium tertentu (`users.labIds`).
  * Guard `labIds` kosong mencegah query Firestore yang tidak valid (FR-42, SRS edge case 7).
  */

@@ -1,7 +1,10 @@
-import React from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import React, { useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { RiwayatBayarTab } from '@/components/denda/riwayat-bayar-tab';
+import { TagihanListTab } from '@/components/denda/tagihan-list-tab';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import {
@@ -11,11 +14,27 @@ import {
   PilihPeranWaveTop,
 } from '@/components/icons/praktikum-theme-icons';
 import { LoadingState } from '@/components/loading-state';
+import {
+  PaginationControls,
+  usePagination,
+} from '@/components/pagination-controls';
 import { TabHeader } from '@/components/tab-header';
 import { usePraktikum } from '@/context/praktikum-context';
 import { SesiPraktikum } from '@/types';
 import { formatDateIndo } from '@/utils';
-import { getStatusKehadiran, StatusKehadiran } from '@/utils/kehadiran';
+import {
+  getStatusKehadiran,
+  masukRiwayat,
+  StatusKehadiran,
+} from '@/utils/kehadiran';
+
+type SubTab = 'kehadiran' | 'tagihan' | 'bayar';
+
+const SUB_TAB: { value: SubTab; label: string }[] = [
+  { value: 'kehadiran', label: 'Kehadiran' },
+  { value: 'tagihan', label: 'Tagihan & Denda' },
+  { value: 'bayar', label: 'Riwayat Bayar' },
+];
 
 interface ItemRiwayat {
   sesi: SesiPraktikum;
@@ -27,15 +46,75 @@ const STATUS_BADGE_MAP: Record<
   StatusKehadiran,
   { label: string; bg: string; text: string }
 > = {
-  hadir: { label: 'HADIR', bg: '#C8D7B8', text: '#1C281C' },
+  hadir: { label: 'TEPAT WAKTU', bg: '#C8D7B8', text: '#1C281C' },
+  terlambat: { label: 'TERLAMBAT', bg: '#F7EFD8', text: '#7A5B12' },
   izin: { label: 'IZIN', bg: '#EFE6CD', text: '#5A4922' },
   tidak_hadir: { label: 'TIDAK HADIR', bg: '#F4DFDA', text: '#9E3B2B' },
   menunggu: { label: 'MENUNGGU', bg: '#EAE8E1', text: '#5A6B5A' },
 };
 
 export default function RiwayatPraktikanScreen() {
-  const { currentUser, sesiList, presensiList, izinList, loading, error, retry } =
-    usePraktikum();
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<SubTab>(
+    params.tab === 'tagihan' || params.tab === 'bayar' ? params.tab : 'kehadiran'
+  );
+  const {
+    currentUser,
+    sesiList,
+    semuaSesiList,
+    presensiList,
+    izinList,
+    tagihanList,
+    pembayaranList,
+    loading,
+    error,
+    retry,
+  } = usePraktikum();
+
+  // Sesi lab aktif ditambah sesi lab lama yang pernah diizinkan atau didenda,
+  // agar riwayat tetap utuh setelah praktikan dipindahkan Aslab.
+  const idSesiAktif = new Set(sesiList.map((s) => s.id));
+  const idSesiTerkait = new Set([
+    ...izinList.filter((i) => i.status === 'diterima').map((i) => i.sesiId),
+    ...tagihanList.map((t) => t.sesiId),
+    ...presensiList.map((p) => p.sesiId),
+  ]);
+  const sesiSumber = [
+    ...sesiList,
+    ...semuaSesiList.filter((s) => !idSesiAktif.has(s.id) && idSesiTerkait.has(s.id)),
+  ];
+
+  const daftar: ItemRiwayat[] = sesiSumber
+    .map((sesi) => {
+      const pres = presensiList.find((p) => p.sesiId === sesi.id);
+      const tagihan = tagihanList.find((t) => t.sesiId === sesi.id);
+      let status = getStatusKehadiran(
+        sesi,
+        pres,
+        izinList.find((i) => i.sesiId === sesi.id)
+      );
+      // Presensi lab lama tidak dipantau langsung; tagihan denda menandakan hadir terlambat.
+      if (!pres && tagihan) status = 'terlambat';
+
+      const menit = pres?.menitTerlambat ?? tagihan?.menitTerlambat;
+      const keterangan =
+        status === 'hadir'
+          ? `Tercatat pukul ${pres?.waktuPresensi} WIB`
+          : status === 'terlambat'
+            ? `${pres ? `Tercatat pukul ${pres.waktuPresensi} WIB · ` : ''}terlambat ${menit ?? 0} menit`
+            : status === 'izin'
+              ? 'Izin diterima (bebas denda)'
+              : 'Tidak ada presensi saat sesi ditutup';
+      return { sesi, status, keterangan };
+    })
+    .filter((item) => masukRiwayat(item.status))
+    .sort((a, b) =>
+      `${b.sesi.tanggal}-${b.sesi.jamMulai}`.localeCompare(
+        `${a.sesi.tanggal}-${a.sesi.jamMulai}`
+      )
+    );
+
+  const pagination = usePagination(daftar);
 
   if (loading) {
     return <LoadingState pesan="Memuat riwayat kehadiran..." />;
@@ -45,38 +124,15 @@ export default function RiwayatPraktikanScreen() {
     return <ErrorState pesan={error} onRetry={retry} />;
   }
 
-  // Sesi dan presensi sudah dibatasi ke kelas dan akun praktikan oleh PraktikumProvider.
-  const daftar: ItemRiwayat[] = sesiList
-    .map((sesi) => {
-      const pres = presensiList.find((p) => p.sesiId === sesi.id);
-      const status = getStatusKehadiran(
-        sesi,
-        pres,
-        izinList.find((i) => i.sesiId === sesi.id)
-      );
-      const keterangan =
-        status === 'hadir'
-          ? `Tercatat pukul ${pres?.waktuPresensi} WIB`
-          : status === 'izin'
-            ? 'Izin diterima'
-            : status === 'menunggu'
-              ? sesi.status === 'DIBUKA'
-                ? 'Sesi sedang dibuka'
-                : 'Belum dimulai'
-              : '';
-      return { sesi, status, keterangan };
-    })
-    .sort((a, b) =>
-      `${b.sesi.tanggal}-${b.sesi.jamMulai}`.localeCompare(
-        `${a.sesi.tanggal}-${a.sesi.jamMulai}`
-      )
-    );
-
-  const hadirCount = daftar.filter((item) => item.status === 'hadir').length;
+  const hadirCount = daftar.filter(
+    (item) => item.status === 'hadir' || item.status === 'terlambat'
+  ).length;
+  const terlambatCount = daftar.filter((item) => item.status === 'terlambat').length;
   const izinCount = daftar.filter((item) => item.status === 'izin').length;
-  const totalSesi = daftar.filter((item) => item.status !== 'menunggu').length;
+  const totalSesi = daftar.length;
   const persentase =
     totalSesi > 0 ? Math.min(100, Math.round((hadirCount / totalSesi) * 100)) : 0;
+  const tagihanBelumLunas = tagihanList.filter((t) => t.status !== 'lunas').length;
 
   const renderItem = ({ item }: { item: ItemRiwayat }) => {
     const badge = STATUS_BADGE_MAP[item.status];
@@ -125,40 +181,89 @@ export default function RiwayatPraktikanScreen() {
       </View>
 
       <FlatList
-        data={daftar}
+        data={tab === 'kehadiran' ? pagination.itemsHalaman : []}
         style={styles.list}
         keyExtractor={(item) => item.sesi.id}
         renderItem={renderItem}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
-          <TabHeader
-            userId={currentUser?.id}
-            nama={currentUser?.nama ?? 'Praktikan'}
-            title="Riwayat Kehadiran"
-          >
-            <View style={styles.summaryCard}>
-              <View style={styles.counterRow}>
-                <Text style={styles.counterPrimary}>{hadirCount}</Text>
-                <Text style={styles.counterSecondary}>
-                  {' '}
-                  / {totalSesi} Sesi Hadir
-                  {izinCount > 0 ? ` • ${izinCount} Izin` : ''}
-                </Text>
-              </View>
+          <>
+            <TabHeader
+              userId={currentUser?.id}
+              nama={currentUser?.nama ?? 'Praktikan'}
+              title="Riwayat"
+            />
 
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${persentase}%` }]} />
-              </View>
+            <View style={styles.segmen} accessibilityRole="tablist">
+              {SUB_TAB.map((item) => {
+                const aktif = tab === item.value;
+                const badge =
+                  item.value === 'tagihan' && tagihanBelumLunas > 0
+                    ? ` (${tagihanBelumLunas})`
+                    : '';
+                return (
+                  <Pressable
+                    key={item.value}
+                    style={[styles.segmenItem, aktif && styles.segmenItemAktif]}
+                    onPress={() => setTab(item.value)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: aktif }}
+                  >
+                    <Text
+                      style={[styles.segmenText, aktif && styles.segmenTextAktif]}
+                      numberOfLines={1}
+                    >
+                      {item.label}
+                      {badge}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
-          </TabHeader>
+
+            {tab === 'kehadiran' ? (
+              <View style={styles.summaryCard}>
+                <View style={styles.counterRow}>
+                  <Text style={styles.counterPrimary}>{hadirCount}</Text>
+                  <Text style={styles.counterSecondary}>
+                    {' '}
+                    / {totalSesi} Sesi Hadir
+                    {terlambatCount > 0 ? ` • ${terlambatCount} Terlambat` : ''}
+                    {izinCount > 0 ? ` • ${izinCount} Izin` : ''}
+                  </Text>
+                </View>
+
+                <View style={styles.progressTrack}>
+                  <View style={[styles.progressFill, { width: `${persentase}%` }]} />
+                </View>
+              </View>
+            ) : null}
+
+            {tab === 'tagihan' ? <TagihanListTab tagihanList={tagihanList} /> : null}
+            {tab === 'bayar' ? <RiwayatBayarTab pembayaranList={pembayaranList} /> : null}
+          </>
+        }
+        ListFooterComponent={
+          tab === 'kehadiran' ? (
+            <PaginationControls
+              halaman={pagination.halaman}
+              totalHalaman={pagination.totalHalaman}
+              totalItem={pagination.totalItem}
+              labelItem="sesi"
+              onSebelumnya={pagination.sebelumnya}
+              onBerikutnya={pagination.berikutnya}
+            />
+          ) : undefined
         }
         ListEmptyComponent={
-          <EmptyState
-            variant="attendance"
-            judul="Belum Ada Riwayat Praktikum"
-            deskripsi="Belum ada sesi praktikum untuk kelas Anda."
-          />
+          tab === 'kehadiran' ? (
+            <EmptyState
+              variant="attendance"
+              judul="Belum Ada Riwayat Kehadiran"
+              deskripsi="Sesi yang sudah Anda hadiri, izinkan, atau yang sudah ditutup akan tampil di sini."
+            />
+          ) : undefined
         }
       />
     </SafeAreaView>
@@ -166,6 +271,31 @@ export default function RiwayatPraktikanScreen() {
 }
 
 const styles = StyleSheet.create({
+  segmen: {
+    flexDirection: 'row',
+    backgroundColor: '#EFEDE6',
+    borderRadius: 12,
+    padding: 4,
+    marginTop: 14,
+    marginBottom: 14,
+  },
+  segmenItem: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 9,
+    alignItems: 'center',
+  },
+  segmenItemAktif: {
+    backgroundColor: '#2D3E2D',
+  },
+  segmenText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#3E543E',
+  },
+  segmenTextAktif: {
+    color: '#FFFFFF',
+  },
   container: {
     flex: 1,
     backgroundColor: '#FDFBF7',
@@ -194,7 +324,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E6E4DD',
     padding: 18,
-    marginTop: 14,
+    marginBottom: 14,
   },
   counterRow: {
     flexDirection: 'row',

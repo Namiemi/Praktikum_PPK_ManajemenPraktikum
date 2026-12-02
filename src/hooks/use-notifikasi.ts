@@ -1,13 +1,19 @@
 /**
  * @file use-notifikasi.ts
- * @description Sisi penerima notifikasi kegiatan praktikum (FR-31, FR-40, SRS-44 s.d. SRS-48).
+ * @description Sisi penerima notifikasi kegiatan praktikum (FR-31, FR-40, FR-57, SRS-44 s.d. SRS-48, SRS-72).
  *
  * Saat pengguna login hook ini: meminta izin notifikasi, menyiapkan channel,
  * menyimpan token FCM ke `users/{uid}`, lalu mendengarkan koleksi `notifikasi`
  * dan menampilkan notifikasi lokal untuk dokumen BARU saja. Semua kegagalan
  * ditangani agar aplikasi tidak crash (izin ditolak, koneksi putus, rules menolak).
+ *
+ * Notifikasi denda & pembayaran (`TAGIHAN_DENDA_BARU`, `PEMBAYARAN_BERHASIL`,
+ * `PEMBAYARAN_GAGAL`) termasuk yang ditulis backend webhook, dan saat ditekan membuka
+ * sub-tab Riwayat yang sesuai.
  */
 
+import { EventType } from '@notifee/react-native';
+import { router } from 'expo-router';
 import { useEffect } from 'react';
 
 import { useAuth } from '@/context/auth-context';
@@ -16,10 +22,31 @@ import {
     buatSaluranNotifikasi,
     langgananNotifikasi,
     langgananRefreshTokenFCM,
+    pasangPenerimaNotifeeForeground,
     requestIzinNotifikasi,
     simpanTokenFCM,
     tampilkanNotifikasiLokal,
 } from '@/services';
+import { TipeNotifikasi } from '@/types';
+
+/** Judul cadangan bila dokumen notifikasi tidak membawa judul. */
+const JUDUL_DEFAULT: Partial<Record<TipeNotifikasi, string>> = {
+  TAGIHAN_DENDA_BARU: 'Tagihan denda baru',
+  PEMBAYARAN_BERHASIL: 'Pembayaran berhasil',
+  PEMBAYARAN_GAGAL: 'Pembayaran perlu ditindaklanjuti',
+};
+
+/** Membuka layar yang relevan saat notifikasi ditekan. */
+function bukaTujuanNotifikasi(data?: Record<string, unknown>) {
+  const tipe = data?.tipe;
+  if (tipe === 'TAGIHAN_DENDA_BARU' || tipe === 'PEMBAYARAN_GAGAL') {
+    router.push({ pathname: '/praktikan/riwayat', params: { tab: 'tagihan' } });
+  } else if (tipe === 'PEMBAYARAN_BERHASIL') {
+    router.push({ pathname: '/praktikan/riwayat', params: { tab: 'bayar' } });
+  } else if (typeof data?.sesiId === 'string' && data.sesiId) {
+    router.push(`/sesi/${data.sesiId}`);
+  }
+}
 
 export function useNotifikasi() {
   const { currentUser } = useAuth();
@@ -84,8 +111,11 @@ export function useNotifikasi() {
               const data: Record<string, string> = { tipe: n.tipe };
               if (n.sesiId) data.sesiId = n.sesiId;
               if (n.kelasId) data.kelasId = n.kelasId;
+              if (n.tagihanId) data.tagihanId = n.tagihanId;
+              if (n.orderId) data.orderId = n.orderId;
 
-              tampilkanNotifikasiLokal(n.id, n.judul, n.pesan, data).catch(
+              const judul = n.judul || JUDUL_DEFAULT[n.tipe] || 'Manajemen Praktikum';
+              tampilkanNotifikasiLokal(n.id, judul, n.pesan, data).catch(
                 (err) => console.warn('Gagal menampilkan notifikasi:', err)
               );
             }
@@ -99,10 +129,17 @@ export function useNotifikasi() {
 
     void mulai();
 
+    const unsubTekan = pasangPenerimaNotifeeForeground((event) => {
+      if (event.type === EventType.PRESS) {
+        bukaTujuanNotifikasi(event.detail.notification?.data);
+      }
+    });
+
     return () => {
       dibatalkan = true;
       unsubNotifikasi?.();
       unsubToken?.();
+      unsubTekan();
     };
   }, [uid]);
 }

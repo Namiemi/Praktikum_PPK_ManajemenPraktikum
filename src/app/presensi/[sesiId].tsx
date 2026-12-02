@@ -1,32 +1,34 @@
 /**
- * Halaman khusus presensi praktikan dengan validasi radius laboratorium (FR-37).
+ * Halaman khusus presensi praktikan dengan validasi radius laboratorium (FR-37) serta
+ * informasi toleransi keterlambatan dan denda (FR-54).
  * Terpisah dari Detail Sesi; dibuka lewat tombol di panel praktikan.
  */
 
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { DevicePermissionBanner } from '@/components/device-permission-banner';
+import { formatRupiah } from '@/components/denda/format';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
+import { KeyboardAwareScroll } from '@/components/keyboard-aware-scroll';
 import { LoadingState } from '@/components/loading-state';
 import { PresensiForm } from '@/components/presensi-form';
 import { StatusBadge } from '@/components/status-badge';
 import { usePraktikum } from '@/context/praktikum-context';
 import { usePosisiPerangkat } from '@/hooks/use-posisi-perangkat';
 import { hitungJarakMeter } from '@/services';
-import { StatusSesi } from '@/types';
-import { formatDateIndo } from '@/utils';
+import {
+  GRACE_PERIOD_MENIT_DEFAULT,
+  NOMINAL_DENDA_DEFAULT,
+  Presensi,
+  StatusSesi,
+} from '@/types';
+import { formatDateIndo, getFormattedTime } from '@/utils';
+import { hitungAcuanMulai } from '@/utils/keterlambatan';
 
 const BADGE_STATUS = {
   BELUM_DIBUKA: 'belum_dibuka',
@@ -40,13 +42,22 @@ export default function PresensiScreen() {
     currentUser,
     getSesiById,
     getPresensiBySesi,
+    getIzinBySesi,
     laboratoriumList,
     loading,
     error,
     retry,
   } = usePraktikum();
   const insets = useSafeAreaInsets();
-  const [waktuSukses, setWaktuSukses] = useState<string | null>(null);
+  const [presensiBaru, setPresensiBaru] = useState<Presensi | null>(null);
+  const waktuSukses = presensiBaru?.waktuPresensi ?? null;
+  const [sekarang, setSekarang] = useState(() => Date.now());
+
+  // Perbarui jam acuan agar peringatan "akan tercatat terlambat" muncul tepat waktu.
+  useEffect(() => {
+    const timer = setInterval(() => setSekarang(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
 
   const sesi = getSesiById(sesiId);
   const lab = sesi?.labId
@@ -55,10 +66,20 @@ export default function PresensiScreen() {
   const sudahHadir = sesi
     ? getPresensiBySesi(sesi.id).some((p) => p.praktikanId === currentUser?.id)
     : false;
+  const izinDiterima = sesi
+    ? getIzinBySesi(sesi.id).some(
+        (i) => i.praktikanId === currentUser?.id && i.status === 'diterima'
+      )
+    : false;
 
   // Lokasi hanya dipantau selama presensi memang masih bisa dilakukan.
   const perluLokasi =
-    !!sesi && !!lab && sesi.status === 'DIBUKA' && !sudahHadir && !waktuSukses;
+    !!sesi &&
+    !!lab &&
+    sesi.status === 'DIBUKA' &&
+    !sudahHadir &&
+    !izinDiterima &&
+    !waktuSukses;
   const { status: statusPosisi, posisi, muatUlang } = usePosisiPerangkat(perluLokasi);
 
   if (currentUser?.peran !== 'praktikan') {
@@ -86,10 +107,32 @@ export default function PresensiScreen() {
       : null;
   const dalamRadius = lab && jarakMeter !== null ? jarakMeter <= lab.radius : false;
 
+  // Batas tepat waktu: max(jamMulai, dibukaPada) + grace period lab (SRS-64).
+  const gracePeriod = lab?.gracePeriodMenit ?? GRACE_PERIOD_MENIT_DEFAULT;
+  const nominalDenda = lab?.nominalDenda ?? NOMINAL_DENDA_DEFAULT;
+  let batasToleransi: Date | null = sesi.batasToleransi ?? null;
+  if (!batasToleransi) {
+    try {
+      const acuan = hitungAcuanMulai(sesi.tanggal, sesi.jamMulai, sesi.dibukaPada);
+      batasToleransi = new Date(acuan.getTime() + gracePeriod * 60_000);
+    } catch {
+      batasToleransi = null;
+    }
+  }
+  const lewatToleransi = batasToleransi !== null && sekarang > batasToleransi.getTime();
+
   let bagianLokasi: React.ReactNode = null;
   let bagianAksi: React.ReactNode = null;
 
-  if (sudahHadir && !waktuSukses) {
+  if (izinDiterima && !sudahHadir) {
+    bagianAksi = (
+      <InfoCard
+        nada="sukses"
+        judul="Izin Anda Diterima"
+        teks="Anda tercatat tidak hadir dengan izin (bebas denda), sehingga presensi tidak diperlukan."
+      />
+    );
+  } else if (sudahHadir && !waktuSukses) {
     bagianAksi = (
       <InfoCard
         nada="sukses"
@@ -101,7 +144,7 @@ export default function PresensiScreen() {
     bagianAksi = (
       <InfoCard
         judul="Sesi Belum Dibuka"
-        teks="Halaman ini akan menampilkan form presensi otomatis saat asisten membuka sesi."
+        teks="Halaman ini akan menampilkan form presensi otomatis saat Asprak membuka sesi."
       />
     );
   } else if (sesi.status === 'DITUTUP' && !waktuSukses) {
@@ -117,7 +160,7 @@ export default function PresensiScreen() {
       <InfoCard
         nada="bahaya"
         judul="Laboratorium Belum Diatur"
-        teks="Sesi ini belum terhubung ke data laboratorium, sehingga lokasi tidak bisa diperiksa. Hubungi asisten."
+        teks="Sesi ini belum terhubung ke data laboratorium, sehingga lokasi tidak bisa diperiksa. Hubungi Asprak."
       />
     );
   } else if (!waktuSukses) {
@@ -158,20 +201,18 @@ export default function PresensiScreen() {
         latitude={posisi?.latitude ?? null}
         longitude={posisi?.longitude ?? null}
         disabled={!dalamRadius}
-        onSuccess={(p) => setWaktuSukses(p.waktuPresensi)}
+        onSuccess={setPresensiBaru}
       />
     );
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView
+    <View style={styles.flex}>
+      <KeyboardAwareScroll
+        containerStyle={styles.flex}
         style={styles.flex}
         contentContainerStyle={[styles.content, { paddingBottom: 16 + insets.bottom }]}
-        keyboardShouldPersistTaps="handled"
+        keyboardVerticalOffset={88}
       >
         <View style={styles.card}>
           <View style={styles.headerTop}>
@@ -189,6 +230,14 @@ export default function PresensiScreen() {
           <Baris label="Waktu" nilai={`${sesi.jamMulai} - ${sesi.jamSelesai} WIB`} />
           <Baris label="Laboratorium" nilai={lab?.nama ?? sesi.ruang} />
           {lab ? <Baris label="Radius presensi" nilai={`${lab.radius} m`} /> : null}
+          <Baris label="Toleransi terlambat" nilai={`${gracePeriod} menit`} />
+          {batasToleransi && sesi.status !== 'BELUM_DIBUKA' ? (
+            <Baris
+              label="Batas tepat waktu"
+              nilai={`${getFormattedTime(batasToleransi).slice(0, 5)} WIB`}
+              tebal
+            />
+          ) : null}
           {perluLokasi ? (
             <Baris
               label="Jarak Anda"
@@ -198,26 +247,47 @@ export default function PresensiScreen() {
           ) : null}
         </View>
 
+        {perluLokasi && lewatToleransi ? (
+          <View style={styles.gap}>
+            <InfoCard
+              nada="bahaya"
+              judul="Batas Tepat Waktu Sudah Lewat"
+              teks={`Presensi sekarang akan tercatat Terlambat dan otomatis membuat tagihan denda ${formatRupiah(nominalDenda)}.`}
+            />
+          </View>
+        ) : null}
         {bagianLokasi ? <View style={styles.gap}>{bagianLokasi}</View> : null}
         {bagianAksi ? <View style={styles.gap}>{bagianAksi}</View> : null}
-      </ScrollView>
+      </KeyboardAwareScroll>
 
       <BottomSheet
         visible={waktuSukses !== null}
         onClose={() => {
-          setWaktuSukses(null);
+          setPresensiBaru(null);
           router.back();
         }}
-        title="Presensi Berhasil"
+        title={presensiBaru?.terlambat ? 'Presensi Tercatat Terlambat' : 'Presensi Berhasil'}
         closeText="Selesai"
       >
         <View style={styles.sheetBody}>
           <Text style={styles.sheetJudul}>Kehadiran Anda tercatat</Text>
           <Text style={styles.sheetWaktu}>Pukul {waktuSukses} WIB</Text>
-          <Text style={styles.sheetInfo}>Terima kasih telah hadir.</Text>
+          {presensiBaru?.terlambat ? (
+            <View style={styles.dendaBox}>
+              <Text style={styles.dendaJudul}>
+                Terlambat {presensiBaru.menitTerlambat ?? 0} menit
+              </Text>
+              <Text style={styles.dendaTeks}>
+                Tagihan denda {formatRupiah(nominalDenda)} sudah dibuat. Bayar di menu
+                Riwayat › Tagihan & Denda.
+              </Text>
+            </View>
+          ) : (
+            <Text style={styles.sheetInfo}>Tepat waktu. Terima kasih telah hadir.</Text>
+          )}
         </View>
       </BottomSheet>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -248,6 +318,26 @@ function InfoCard({
 }
 
 const styles = StyleSheet.create({
+  dendaBox: {
+    alignSelf: 'stretch',
+    backgroundColor: '#FDECEA',
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 10,
+  },
+  dendaJudul: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#B3261E',
+    textAlign: 'center',
+  },
+  dendaTeks: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#7A1B14',
+    textAlign: 'center',
+    marginTop: 4,
+  },
   flex: {
     flex: 1,
     backgroundColor: '#FDFBF7',

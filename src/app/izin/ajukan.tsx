@@ -1,19 +1,13 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { IzinForm } from '@/components/izin-form';
+import { KeyboardAwareScroll } from '@/components/keyboard-aware-scroll';
 import { LoadingState } from '@/components/loading-state';
 import { usePraktikum } from '@/context/praktikum-context';
 import { Izin } from '@/types';
@@ -63,22 +57,18 @@ export default function AjukanIzinScreen() {
     );
   } else {
     konten = (
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <KeyboardAwareScroll
+        containerStyle={styles.flex}
+        contentContainerStyle={[styles.content, { paddingBottom: 18 + insets.bottom }]}
+        showsVerticalScrollIndicator={false}
+        keyboardVerticalOffset={88}
       >
-        <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: 18 + insets.bottom }]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <IzinForm
-            sesiPilihan={sesiPilihan}
-            sesiIdAwal={sesiId}
-            onSuccess={setIzinBaru}
-          />
-        </ScrollView>
-      </KeyboardAvoidingView>
+        <IzinForm
+          sesiPilihan={sesiPilihan}
+          sesiIdAwal={sesiId}
+          onSuccess={setIzinBaru}
+        />
+      </KeyboardAwareScroll>
     );
   }
 

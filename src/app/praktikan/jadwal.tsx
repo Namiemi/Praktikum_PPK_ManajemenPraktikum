@@ -3,11 +3,16 @@ import React, { useMemo, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { TagihanBanner } from "@/components/denda/tagihan-banner";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { FilterJadwal } from "@/components/filter-jadwal";
 import { PilihPeranWaveTop } from "@/components/icons/praktikum-theme-icons";
 import { LoadingState } from "@/components/loading-state";
+import {
+  PaginationControls,
+  usePagination,
+} from "@/components/pagination-controls";
 import { SesiCard } from "@/components/sesi-card";
 import { TabHeader } from "@/components/tab-header";
 import { usePraktikum } from "@/context/praktikum-context";
@@ -26,6 +31,7 @@ export default function JadwalPraktikanScreen() {
     sesiList,
     presensiList,
     izinList,
+    tagihanList,
     loading,
     error,
     retry,
@@ -48,6 +54,7 @@ export default function JadwalPraktikanScreen() {
     [sesiList],
   );
   const sedangMemfilter = sesiTampil.length !== sesiTerurut.length;
+  const pagination = usePagination(sesiTampil);
 
   if (loading) {
     return <LoadingState pesan="Memuat jadwal praktikum..." />;
@@ -68,13 +75,20 @@ export default function JadwalPraktikanScreen() {
         <SesiCard
           sesi={item}
           onPress={() => router.push(`/sesi/${item.id}`)}
-          tanda={status === "hadir" || status === "izin" ? status : undefined}
+          tanda={
+            status === "hadir" || status === "terlambat"
+              ? "hadir"
+              : status === "izin"
+                ? "izin"
+                : undefined
+          }
         />
       </View>
     );
   };
 
-  const belumTerdaftar = !currentUser?.kelasId;
+  const belumTerdaftar =
+    !(currentUser?.labIds?.length ?? 0) && !currentUser?.kelasId;
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
@@ -83,7 +97,7 @@ export default function JadwalPraktikanScreen() {
       </View>
 
       <FlatList
-        data={sesiTampil}
+        data={pagination.itemsHalaman}
         style={styles.list}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
@@ -106,6 +120,7 @@ export default function JadwalPraktikanScreen() {
                 ) : undefined
               }
             />
+            <TagihanBanner tagihanList={tagihanList} />
             {sesiTerurut.length > 0 ? (
               <FilterJadwal
                 kriteria={kriteria}
@@ -114,6 +129,16 @@ export default function JadwalPraktikanScreen() {
               />
             ) : null}
           </>
+        }
+        ListFooterComponent={
+          <PaginationControls
+            halaman={pagination.halaman}
+            totalHalaman={pagination.totalHalaman}
+            totalItem={pagination.totalItem}
+            labelItem="jadwal"
+            onSebelumnya={pagination.sebelumnya}
+            onBerikutnya={pagination.berikutnya}
+          />
         }
         ListEmptyComponent={
           sedangMemfilter ? (
@@ -125,8 +150,8 @@ export default function JadwalPraktikanScreen() {
           ) : belumTerdaftar ? (
             <EmptyState
               variant="schedule"
-              judul="Belum Terdaftar di Kelas"
-              deskripsi="Akun Anda belum dimasukkan ke kelas praktikum. Hubungi asisten pengampu."
+              judul="Belum Terdaftar di Laboratorium"
+              deskripsi="Akun Anda belum dimasukkan ke laboratorium praktikum. Hubungi Aslab."
             />
           ) : (
             <EmptyState

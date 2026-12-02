@@ -11,6 +11,10 @@ import {
 } from '@/components/icons/praktikum-theme-icons';
 import { IzinCard } from '@/components/izin-card';
 import { LoadingState } from '@/components/loading-state';
+import {
+  PaginationControls,
+  usePagination,
+} from '@/components/pagination-controls';
 import { TabHeader } from '@/components/tab-header';
 import { usePraktikum } from '@/context/praktikum-context';
 import { bisaAjukanIzin } from '@/utils/kehadiran';
@@ -27,6 +31,7 @@ export default function IzinPraktikanScreen() {
       ),
     [izinList]
   );
+  const pagination = usePagination(izinTerurut);
 
   const adaSesiTersedia = sesiList.some((s) =>
     bisaAjukanIzin(s, presensiList, izinList)
@@ -47,7 +52,7 @@ export default function IzinPraktikanScreen() {
       </View>
 
       <FlatList
-        data={izinTerurut}
+        data={pagination.itemsHalaman}
         style={styles.list}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
@@ -88,6 +93,16 @@ export default function IzinPraktikanScreen() {
               </View>
             ) : null}
           </TabHeader>
+        }
+        ListFooterComponent={
+          <PaginationControls
+            halaman={pagination.halaman}
+            totalHalaman={pagination.totalHalaman}
+            totalItem={pagination.totalItem}
+            labelItem="pengajuan"
+            onSebelumnya={pagination.sebelumnya}
+            onBerikutnya={pagination.berikutnya}
+          />
         }
         ListEmptyComponent={
           <EmptyState

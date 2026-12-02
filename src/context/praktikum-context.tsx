@@ -29,7 +29,6 @@ import {
   subscribeKelasById,
   subscribeKode,
   subscribeLaboratorium,
-  subscribePembayaranByLabIds,
   subscribePembayaranByPraktikan,
   subscribePraktikan,
   subscribePraktikanByLabIds,
@@ -224,6 +223,8 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
       );
     } else if (peran === 'asprak') {
       // Asprak: seluruh akses berbasis `currentUser.labIds`, bukan sesi.asprakId.
+      // `pembayaran` hanya boleh dibaca pemilik atau Aslab (FR-46), jadi Asprak
+      // tidak berlangganan koleksi ini (lihat `pembayaranListTampil`).
       if (daftarLabIds.length === 0) {
         if (isLegacyAsisten) {
           // TODO FR-52: fallback data Sprint 3 (akun lama tanpa labIds).
@@ -289,13 +290,6 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
           subscribeTagihanByLabIds(
             daftarLabIds,
             (list) => setTagihanList(list),
-            handleError
-          )
-        );
-        unsubs.push(
-          subscribePembayaranByLabIds(
-            daftarLabIds,
-            (list) => setPembayaranList(list),
             handleError
           )
         );
@@ -768,6 +762,13 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     return izinList.filter((i) => i.sesiId === sesiId);
   };
 
+  // Asprak tidak boleh membaca `pembayaran` (FR-46); expose array kosong agar
+  // tidak ada data lama yang bocor bila peran berganti tanpa remount.
+  const pembayaranListTampil =
+    currentUser && kelompokPeran(currentUser.peran) === 'asprak'
+      ? []
+      : pembayaranList;
+
   const logout = async () => {
     setLaboratoriumList([]);
     setSemuaSesiList([]);
@@ -791,7 +792,7 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
         praktikanList,
         laboratoriumList,
         tagihanList,
-        pembayaranList,
+        pembayaranList: pembayaranListTampil,
         logout,
         bukaSesi,
         tutupSesi,

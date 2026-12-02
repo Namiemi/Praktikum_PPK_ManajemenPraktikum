@@ -24,6 +24,7 @@ import {
   User,
 } from '@/types';
 import { getFormattedTime } from '@/utils';
+import { isPermissionDenied } from '@/utils/errors';
 import { evaluasiKeterlambatanDariSnapshot } from '@/utils/keterlambatan';
 import { buatIdTagihan, payloadTagihanDenda } from './denda';
 import { payloadNotifikasi } from './notification';
@@ -226,7 +227,16 @@ export async function catatPresensi(
     );
   }
 
-  await batch.commit();
+  try {
+    await batch.commit();
+  } catch (err) {
+    if (isPermissionDenied(err)) {
+      throw new Error(
+        'Presensi ditolak server. Pastikan tanggal dan jam perangkat diatur otomatis, kode benar, Anda berada dalam radius laboratorium, dan sesi masih dibuka, lalu coba lagi.'
+      );
+    }
+    throw err;
+  }
 
   return {
     id: user.id,

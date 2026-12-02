@@ -60,7 +60,7 @@ import {
   TransaksiPembayaran,
   User,
 } from '@/types';
-import { getErrorMessage, isPermissionDenied } from '@/utils/errors';
+import { getErrorCode, getErrorMessage, isPermissionDenied } from '@/utils/errors';
 import {
   validateAlasanIzin,
   validateKodePresensi,
@@ -627,6 +627,10 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
           message:
             'Kode presensi salah atau sesi sudah tidak dibuka. Periksa kembali kode dari Asprak.',
         };
+      }
+      // Error aplikasi tanpa kode Firebase sudah membawa pesan ramah dari service.
+      if (err instanceof Error && !getErrorCode(err)) {
+        return { success: false, message: err.message };
       }
       return {
         success: false,

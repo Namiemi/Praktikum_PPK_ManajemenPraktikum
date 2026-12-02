@@ -31,9 +31,11 @@ yarn-error.*
 *.pem
 
 # local env files
-.env*.local
 .env
+.env.*
+!.env.example
 backend/.env
+backend/.env.*
 
 # Firebase & backend secrets (dibagikan lewat chat pribadi, jangan di-commit)
 google-services.json

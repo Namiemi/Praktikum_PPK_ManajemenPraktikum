@@ -13,3 +13,6 @@ export * from './ai';
 export * from './laboratorium';
 export * from './location';
 export * from './notification';
+export * from './denda';
+export * from './pembayaran';
+export * from './bulk-import';

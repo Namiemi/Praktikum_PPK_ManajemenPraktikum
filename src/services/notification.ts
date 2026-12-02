@@ -59,6 +59,8 @@ function mapDocToNotifikasi(id: string, data: any): Notifikasi {
     pesan: data.pesan ?? '',
     sesiId: data.sesiId ?? undefined,
     kelasId: data.kelasId ?? undefined,
+    tagihanId: data.tagihanId ?? undefined,
+    orderId: data.orderId ?? undefined,
     targetUid: data.targetUid ?? '',
     dibuatPada: dibuatDate,
   };
@@ -160,20 +162,34 @@ export async function tampilkanNotifikasiLokal(
 }
 
 /**
+ * Payload dokumen `notifikasi` (tanpa `dibuatPada`) agar dapat dipakai di
+ * `writeBatch` atomik bersama presensi dan tagihan (FR-54).
+ */
+export function payloadNotifikasi(
+  input: NotifikasiInput
+): Record<string, unknown> {
+  return {
+    tipe: input.tipe,
+    judul: input.judul.trim(),
+    pesan: input.pesan.trim(),
+    sesiId: input.sesiId ?? null,
+    kelasId: input.kelasId ?? null,
+    tagihanId: input.tagihanId ?? null,
+    orderId: input.orderId ?? null,
+    targetUid: input.targetUid,
+  };
+}
+
+/**
  * Menulis dokumen notifikasi ke koleksi `notifikasi`.
- * Dipanggil Sofwan dari aksi `bukaSesi`, `ubahSesi`, dan `putuskanIzin`.
+ * Dipanggil dari aksi `bukaSesi`, `ubahSesi`, `putuskanIzin`, dan pembayaran.
  * @returns ID dokumen notifikasi yang dibuat
  */
 export async function tulisNotifikasi(
   input: NotifikasiInput
 ): Promise<string> {
   const docRef = await addDoc(collection(db, 'notifikasi'), {
-    tipe: input.tipe,
-    judul: input.judul.trim(),
-    pesan: input.pesan.trim(),
-    sesiId: input.sesiId ?? null,
-    kelasId: input.kelasId ?? null,
-    targetUid: input.targetUid,
+    ...payloadNotifikasi(input),
     dibuatPada: serverTimestamp(),
   });
   return docRef.id;

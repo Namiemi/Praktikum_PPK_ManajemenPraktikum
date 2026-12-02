@@ -1,7 +1,8 @@
 /**
  * @file praktikum-context.tsx
- * @description Context state management real-time untuk data praktikum, sesi, presensi, dan izin (FR-17).
- * Berlangganan Cloud Firestore secara real-time berdasarkan peran pengguna aktif.
+ * @description State management real-time data praktikum sesuai peran Sprint 4:
+ * Aslab (shared admin), Asprak (per `labIds`), dan Praktikan (per `labIds`).
+ * (FR-17, FR-42, FR-54)
  */
 
 import React, {
@@ -21,17 +22,28 @@ import {
   hitungJarakMeter,
   putuskanIzin as servicePutuskanIzin,
   subscribeIzinAsisten,
+  subscribeIzinByLabIds,
   subscribeIzinPraktikan,
   subscribeKelasAsisten,
+  subscribeKelasByLabIds,
   subscribeKelasById,
   subscribeKode,
   subscribeLaboratorium,
+  subscribePembayaranByPraktikan,
   subscribePraktikan,
+  subscribePraktikanByLabIds,
   subscribePresensiSaya,
   subscribePresensiSesi,
   subscribeSesiAsisten,
   subscribeSesiKelas,
+  subscribeSesiLaboratorium,
+  subscribeSemuaIzin,
+  subscribeSemuaKelas,
+  subscribeSemuaPembayaran,
   subscribeSemuaSesi,
+  subscribeSemuaTagihan,
+  subscribeTagihanByLabIds,
+  subscribeTagihanByPraktikan,
   tutupSesi as serviceTutupSesi,
 } from '@/services';
 import {
@@ -40,12 +52,15 @@ import {
   Izin,
   Kelas,
   Laboratorium,
+  NOMINAL_DENDA_DEFAULT,
   PraktikumContextType,
   Presensi,
   SesiPraktikum,
+  TagihanDenda,
+  TransaksiPembayaran,
   User,
 } from '@/types';
-import { getErrorMessage, isPermissionDenied } from '@/utils/errors';
+import { getErrorCode, getErrorMessage, isPermissionDenied } from '@/utils/errors';
 import {
   validateAlasanIzin,
   validateKodePresensi,
@@ -55,6 +70,16 @@ import {
 const PraktikumContext = createContext<PraktikumContextType | undefined>(
   undefined
 );
+
+/** Kelompok peran efektif; alias legacy `asisten` diperlakukan sebagai Asprak. */
+type KelompokPeran = 'aslab' | 'asprak' | 'praktikan';
+
+function kelompokPeran(peran: User['peran']): KelompokPeran {
+  // TODO FR-52: hapus cabang alias `asisten`.
+  if (peran === 'aslab') return 'aslab';
+  if (peran === 'praktikan') return 'praktikan';
+  return 'asprak';
+}
 
 export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -71,12 +96,19 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
   const [izinList, setIzinList] = useState<Izin[]>([]);
   const [praktikanList, setPraktikanList] = useState<User[]>([]);
   const [laboratoriumList, setLaboratoriumList] = useState<Laboratorium[]>([]);
+  const [tagihanList, setTagihanList] = useState<TagihanDenda[]>([]);
+  const [pembayaranList, setPembayaranList] = useState<TransaksiPembayaran[]>(
+    []
+  );
 
-  // Map kode presensi per sesi (khusus asisten): sesiId -> kode
+  // Map kode presensi per sesi (Asprak/Aslab): sesiId -> kode
   const [kodeMap, setKodeMap] = useState<Record<string, string>>({});
 
   // Map riwayat presensi: sesiId -> Presensi[]
   const [presensiMap, setPresensiMap] = useState<Record<string, Presensi[]>>({});
+
+  const daftarLabIds = currentUser?.labIds ?? [];
+  const labIdsKey = daftarLabIds.join(',');
 
   const retry = useCallback(() => {
     setError(null);
@@ -95,173 +127,273 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [currentUser?.id, retryTrigger]);
 
-  // Efek utama berlangganan data Firestore berdasarkan peran
+  // Efek utama berlangganan data Firestore berdasarkan peran (FR-42)
   useEffect(() => {
-    if (!currentUser) {
-      setRawSesiList([]);
-      setSemuaSesiList([]);
-      setKelasList([]);
-      setIzinList([]);
-      setPraktikanList([]);
-      setKodeMap({});
-      setPresensiMap({});
-      setLoading(false);
-      setError(null);
-      return;
-    }
+    if (!currentUser) return; // Provider di-remount saat login/logout (lihat _layout)
 
-    setLoading(true);
-    setError(null);
-
-    const unsubs: Array<() => void> = [];
+    const unsubs: (() => void)[] = [];
+    const peran = kelompokPeran(currentUser.peran);
+    const isLegacyAsisten = currentUser.peran === 'asisten';
+    const uid = currentUser.id;
 
     const handleError = (err: unknown) => {
       setError(getErrorMessage(err));
       setLoading(false);
     };
 
-    // Langganan laboratorium berlaku untuk asisten dan praktikan.
-    const unsubLaboratorium = subscribeLaboratorium(
-      (list) => setLaboratoriumList(list),
-      handleError
-    );
-    unsubs.push(unsubLaboratorium);
+    const selesaiMuat = () => setLoading(false);
 
-    // Seluruh sesi lintas kelas untuk kalkulasi aktivitas laboratorium (FR-39).
-    const unsubSemuaSesi = subscribeSemuaSesi(
-      (list) => setSemuaSesiList(list),
-      handleError
-    );
-    unsubs.push(unsubSemuaSesi);
+    // Sub-listener presensi + kode untuk sesi yang sudah pernah dibuka.
+    const pasangListenerSesi = (list: SesiPraktikum[]) => {
+      list.forEach((sesi) => {
+        if (sesi.status === 'BELUM_DIBUKA') return;
 
-    if (currentUser.peran === 'asisten') {
-      // 1. Langganan sesi asisten
-      const unsubSesi = subscribeSesiAsisten(
-        currentUser.id,
-        (list) => {
-          setRawSesiList(list);
-          setLoading(false);
+        const listenerKey = `sesi_${sesi.id}`;
+        if (sesiListenersRef.current[listenerKey]) return;
 
-          // Pasang listener kode dan presensi per sesi jika sesi dibuka / aktif
-          list.forEach((sesi) => {
-            const listenerKey = `sesi_${sesi.id}`;
-            if (!sesiListenersRef.current[listenerKey]) {
-              const unsubKode = subscribeKode(sesi.id, (kode) => {
+        const unsubKode =
+          sesi.status === 'DIBUKA'
+            ? subscribeKode(sesi.id, (kode) => {
                 if (kode) {
                   setKodeMap((prev) => ({ ...prev, [sesi.id]: kode }));
                 }
-              });
+              })
+            : null;
 
-              const unsubPresensi = subscribePresensiSesi(
-                sesi.id,
-                (presensiItems) => {
-                  setPresensiMap((prev) => ({
-                    ...prev,
-                    [sesi.id]: presensiItems,
-                  }));
-                }
-              );
+        const unsubPresensi = subscribePresensiSesi(sesi.id, (presensiItems) => {
+          setPresensiMap((prev) => ({ ...prev, [sesi.id]: presensiItems }));
+        });
 
-              sesiListenersRef.current[listenerKey] = () => {
-                unsubKode();
-                unsubPresensi();
-              };
-            }
-          });
-        },
-        handleError
-      );
-      unsubs.push(unsubSesi);
+        sesiListenersRef.current[listenerKey] = () => {
+          if (unsubKode) unsubKode();
+          unsubPresensi();
+        };
+      });
+    };
 
-      // 2. Langganan kelas asisten
-      const unsubKelas = subscribeKelasAsisten(
-        currentUser.id,
-        (list) => setKelasList(list),
-        handleError
-      );
-      unsubs.push(unsubKelas);
+    // Presensi milik sendiri untuk praktikan.
+    const pasangListenerPresensiSaya = (list: SesiPraktikum[]) => {
+      list.forEach((sesi) => {
+        const listenerKey = `presensi_prak_${sesi.id}`;
+        if (sesiListenersRef.current[listenerKey]) return;
 
-      // 3. Langganan daftar praktikan untuk pemilihan peserta kelas
-      const unsubPraktikan = subscribePraktikan(
-        (list) => setPraktikanList(list),
-        handleError
-      );
-      unsubs.push(unsubPraktikan);
+        sesiListenersRef.current[listenerKey] = subscribePresensiSaya(
+          sesi.id,
+          uid,
+          (p) => {
+            setPresensiMap((prev) => ({
+              ...prev,
+              [sesi.id]: p ? [p] : [],
+            }));
+          }
+        );
+      });
+    };
 
-      // 4. Langganan permohonan izin
-      const unsubIzin = subscribeIzinAsisten(
-        currentUser.id,
-        (list) => setIzinList(list),
-        handleError
-      );
-      unsubs.push(unsubIzin);
-    } else {
-      // --- Praktikan ---
-      const kelasId = currentUser.kelasId;
+    // Laboratorium berlaku untuk semua peran (peta & info sesi).
+    unsubs.push(
+      subscribeLaboratorium((list) => setLaboratoriumList(list), handleError)
+    );
 
-      if (kelasId) {
-        // 1. Langganan sesi kelas praktikan
-        const unsubSesi = subscribeSesiKelas(
-          kelasId,
+    if (peran === 'aslab') {
+      // Aslab: shared admin seluruh lab/sesi/kelas/izin/tagihan/pembayaran.
+      unsubs.push(
+        subscribeSemuaSesi(
           (list) => {
+            setSemuaSesiList(list);
             setRawSesiList(list);
-            setLoading(false);
-
-            // Langganan status presensi praktikan pada masing-masing sesi
-            list.forEach((sesi) => {
-              const listenerKey = `presensi_prak_${sesi.id}`;
-              if (!sesiListenersRef.current[listenerKey]) {
-                const unsubPresensi = subscribePresensiSaya(
-                  sesi.id,
-                  currentUser.id,
-                  (p) => {
-                    setPresensiMap((prev) => ({
-                      ...prev,
-                      [sesi.id]: p ? [p] : [],
-                    }));
-                  }
-                );
-                sesiListenersRef.current[listenerKey] = unsubPresensi;
-              }
-            });
+            pasangListenerSesi(list);
+            selesaiMuat();
           },
           handleError
-        );
-        unsubs.push(unsubSesi);
-
-        // 2. Langganan detail kelas praktikan
-        const unsubKelas = subscribeKelasById(
-          kelasId,
-          (k) => setKelasList(k ? [k] : []),
-          handleError
-        );
-        unsubs.push(unsubKelas);
-      } else {
-        // Belum terdaftar di kelas manapun
-        setRawSesiList([]);
-        setKelasList([]);
-        setLoading(false);
-      }
-
-      // 3. Langganan izin praktikan
-      const unsubIzin = subscribeIzinPraktikan(
-        currentUser.id,
-        (list) => setIzinList(list),
-        handleError
+        )
       );
-      unsubs.push(unsubIzin);
+      unsubs.push(
+        subscribeSemuaKelas((list) => setKelasList(list), handleError)
+      );
+      unsubs.push(
+        subscribePraktikan((list) => setPraktikanList(list), handleError)
+      );
+      unsubs.push(subscribeSemuaIzin((list) => setIzinList(list), handleError));
+      unsubs.push(
+        subscribeSemuaTagihan((list) => setTagihanList(list), handleError)
+      );
+      unsubs.push(
+        subscribeSemuaPembayaran((list) => setPembayaranList(list), handleError)
+      );
+    } else if (peran === 'asprak') {
+      // Asprak: seluruh akses berbasis `currentUser.labIds`, bukan sesi.asprakId.
+      // `pembayaran` hanya boleh dibaca pemilik atau Aslab (FR-46), jadi Asprak
+      // tidak berlangganan koleksi ini (lihat `pembayaranListTampil`).
+      if (daftarLabIds.length === 0) {
+        if (isLegacyAsisten) {
+          // TODO FR-52: fallback data Sprint 3 (akun lama tanpa labIds).
+          unsubs.push(
+            subscribeSesiAsisten(
+              uid,
+              (list) => {
+                setRawSesiList(list);
+                pasangListenerSesi(list);
+                selesaiMuat();
+              },
+              handleError
+            )
+          );
+          unsubs.push(
+            subscribeKelasAsisten(uid, (list) => setKelasList(list), handleError)
+          );
+          unsubs.push(
+            subscribePraktikan((list) => setPraktikanList(list), handleError)
+          );
+          unsubs.push(
+            subscribeIzinAsisten(uid, (list) => setIzinList(list), handleError)
+          );
+        }
+        // Asprak baru tanpa lab: empty guard, tanpa query Firestore.
+      } else {
+        unsubs.push(
+          subscribeSesiLaboratorium(
+            daftarLabIds,
+            (list) => {
+              setRawSesiList(list);
+              pasangListenerSesi(list);
+              selesaiMuat();
+            },
+            handleError
+          )
+        );
+        unsubs.push(
+          subscribeSemuaSesi((list) => setSemuaSesiList(list), handleError)
+        );
+        unsubs.push(
+          subscribeKelasByLabIds(
+            daftarLabIds,
+            (list) => setKelasList(list),
+            handleError
+          )
+        );
+        unsubs.push(
+          subscribePraktikanByLabIds(
+            daftarLabIds,
+            (list) => setPraktikanList(list),
+            handleError
+          )
+        );
+        unsubs.push(
+          subscribeIzinByLabIds(
+            daftarLabIds,
+            (list) => setIzinList(list),
+            handleError
+          )
+        );
+        unsubs.push(
+          subscribeTagihanByLabIds(
+            daftarLabIds,
+            (list) => setTagihanList(list),
+            handleError
+          )
+        );
+      }
+    } else {
+      // Praktikan: jadwal dari `labIds`; tagihan & pembayaran tetap via praktikanId.
+      if (daftarLabIds.length > 0) {
+        unsubs.push(
+          subscribeSesiLaboratorium(
+            daftarLabIds,
+            (list) => {
+              setRawSesiList(list);
+              pasangListenerPresensiSaya(list);
+              selesaiMuat();
+            },
+            handleError
+          )
+        );
+        unsubs.push(
+          subscribeKelasByLabIds(
+            daftarLabIds,
+            (list) => setKelasList(list),
+            handleError
+          )
+        );
+      } else if (currentUser.kelasId) {
+        // TODO FR-52: fallback data Sprint 3 (praktikan lama berbasis kelas).
+        const kelasId = currentUser.kelasId;
+        unsubs.push(
+          subscribeSesiKelas(
+            kelasId,
+            (list) => {
+              setRawSesiList(list);
+              pasangListenerPresensiSaya(list);
+              selesaiMuat();
+            },
+            handleError
+          )
+        );
+        unsubs.push(
+          subscribeKelasById(
+            kelasId,
+            (k) => setKelasList(k ? [k] : []),
+            handleError
+          )
+        );
+      }
+      unsubs.push(
+        subscribeSemuaSesi((list) => setSemuaSesiList(list), handleError)
+      );
+      unsubs.push(
+        subscribeIzinPraktikan(uid, (list) => setIzinList(list), handleError)
+      );
+      unsubs.push(
+        subscribeTagihanByPraktikan(
+          uid,
+          (list) => setTagihanList(list),
+          handleError
+        )
+      );
+      unsubs.push(
+        subscribePembayaranByPraktikan(
+          uid,
+          (list) => setPembayaranList(list),
+          handleError
+        )
+      );
     }
 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [currentUser?.id, currentUser?.peran, currentUser?.kelasId, retryTrigger]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    currentUser?.id,
+    currentUser?.peran,
+    currentUser?.kelasId,
+    labIdsKey,
+    retryTrigger,
+  ]);
+
+  /**
+   * Bila peran memang tidak punya sumber data sama sekali (mis. Asprak baru tanpa
+   * lab, Praktikan tanpa lab & kelas), jangan biarkan layar tertahan di loading.
+   */
+  const loadingEfektif = (() => {
+    if (!currentUser) return false;
+    const peran = kelompokPeran(currentUser.peran);
+    if (peran === 'aslab') return loading;
+    if (peran === 'asprak' && currentUser.peran === 'asisten') return loading;
+    if (peran === 'praktikan' && currentUser.kelasId) return loading;
+    return daftarLabIds.length > 0 ? loading : false;
+  })();
 
   // Enrich sesiList dengan totalPraktikan dan kodePresensi
   const sesiList: SesiPraktikum[] = rawSesiList.map((sesi) => {
     const totalPraktikan =
-      currentUser?.peran === 'asisten'
-        ? praktikanList.filter((p) => p.kelasId === sesi.kelasId).length
+      currentUser && kelompokPeran(currentUser.peran) !== 'praktikan'
+        ? praktikanList.filter(
+            (p) =>
+              (sesi.labId && (p.labIds ?? []).includes(sesi.labId)) ||
+              // TODO FR-52: hapus fallback kelas legacy.
+              (!!sesi.kelasId && p.kelasId === sesi.kelasId)
+          ).length
         : 0;
 
     return {
@@ -274,14 +406,14 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
   // Flat presensi list
   const presensiList: Presensi[] = Object.values(presensiMap).flat();
 
-  // FR-08 / FR-22: Buka Sesi Praktikum
+  // FR-08 / FR-22 / FR-54: Buka Sesi Praktikum
   const bukaSesi = async (
     sesiId: string
   ): Promise<ActionResult<SesiPraktikum>> => {
-    if (!currentUser || currentUser.peran !== 'asisten') {
+    if (!currentUser || kelompokPeran(currentUser.peran) === 'praktikan') {
       return {
         success: false,
-        message: 'Hanya asisten yang dapat membuka sesi praktikum.',
+        message: 'Hanya Aslab atau Asprak yang dapat membuka sesi praktikum.',
       };
     }
 
@@ -312,6 +444,7 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
         ...sesi,
         status: 'DIBUKA',
         kodePresensi: kode,
+        dibukaPada: new Date(),
       };
       return {
         success: true,
@@ -330,10 +463,10 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
   const tutupSesi = async (
     sesiId: string
   ): Promise<ActionResult<SesiPraktikum>> => {
-    if (!currentUser || currentUser.peran !== 'asisten') {
+    if (!currentUser || kelompokPeran(currentUser.peran) === 'praktikan') {
       return {
         success: false,
-        message: 'Hanya asisten yang dapat menutup sesi praktikum.',
+        message: 'Hanya Aslab atau Asprak yang dapat menutup sesi praktikum.',
       };
     }
 
@@ -368,7 +501,7 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  // FR-12 / FR-26 / FR-37: Presensi Praktikan dengan validasi radius laboratorium
+  // FR-12 / FR-26 / FR-37 / FR-54: Presensi + kalkulasi keterlambatan + denda
   const presensi = async (
     sesiId: string,
     kodeInput: string,
@@ -390,7 +523,7 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     if (sesi.status === 'BELUM_DIBUKA') {
       return {
         success: false,
-        message: 'Sesi praktikum belum dibuka oleh asisten.',
+        message: 'Sesi praktikum belum dibuka oleh Asprak.',
       };
     }
     if (sesi.status === 'DITUTUP') {
@@ -409,6 +542,17 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
       return {
         success: false,
         message: 'Anda sudah melakukan presensi pada sesi ini.',
+      };
+    }
+
+    const izinSesi = izinList.find(
+      (i) => i.sesiId === sesiId && i.praktikanId === currentUser.id
+    );
+    if (izinSesi?.status === 'diterima') {
+      return {
+        success: false,
+        message:
+          'Presensi tidak diperlukan: izin Anda untuk sesi ini sudah diterima (bebas denda).',
       };
     }
 
@@ -454,18 +598,26 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     try {
-      const dataPresensi = await serviceCatatPresensi(
-        sesiId,
-        currentUser,
-        kodeInput,
+      const dataPresensi = await serviceCatatPresensi({
+        sesi,
+        laboratorium,
+        user: currentUser,
+        kode: kodeInput,
         latitude,
         longitude,
         jarakMeter,
-        true
-      );
+        dalamRadius: true,
+      });
+
+      const nominalDenda =
+        laboratorium.nominalDenda ?? NOMINAL_DENDA_DEFAULT;
+      const pesan = dataPresensi.terlambat
+        ? `Presensi tercatat pukul ${dataPresensi.waktuPresensi}. Anda terlambat ${dataPresensi.menitTerlambat} menit, denda Rp ${nominalDenda.toLocaleString('id-ID')}.`
+        : `Presensi berhasil dicatat pukul ${dataPresensi.waktuPresensi}`;
+
       return {
         success: true,
-        message: `Presensi berhasil dicatat pukul ${dataPresensi.waktuPresensi}`,
+        message: pesan,
         data: dataPresensi,
       };
     } catch (err) {
@@ -473,8 +625,12 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
         return {
           success: false,
           message:
-            'Kode presensi salah atau sesi sudah tidak dibuka. Periksa kembali kode dari asisten.',
+            'Kode presensi salah atau sesi sudah tidak dibuka. Periksa kembali kode dari Asprak.',
         };
+      }
+      // Error aplikasi tanpa kode Firebase sudah membawa pesan ramah dari service.
+      if (err instanceof Error && !getErrorCode(err)) {
+        return { success: false, message: err.message };
       }
       return {
         success: false,
@@ -548,22 +704,31 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  // FR-24: Putuskan Izin oleh Asisten
+  // FR-24 / FR-46: Putuskan Izin hanya oleh Asprak anggota lab terkait.
   const putuskanIzin = async (
     izinId: string,
     keputusan: 'diterima' | 'ditolak',
     catatan?: string
   ): Promise<ActionResult<Izin>> => {
-    if (!currentUser || currentUser.peran !== 'asisten') {
+    if (!currentUser || kelompokPeran(currentUser.peran) !== 'asprak') {
       return {
         success: false,
-        message: 'Hanya asisten yang dapat memutuskan pengajuan izin.',
+        message:
+          'Hanya Asprak anggota laboratorium yang dapat memutuskan pengajuan izin.',
       };
     }
 
     const targetIzin = izinList.find((i) => i.id === izinId);
     if (!targetIzin) {
       return { success: false, message: 'Data permohonan izin tidak ditemukan.' };
+    }
+
+    const labIds = currentUser.labIds ?? [];
+    if (!targetIzin.labId || !labIds.includes(targetIzin.labId)) {
+      return {
+        success: false,
+        message: 'Anda bukan anggota laboratorium pengaju izin ini.',
+      };
     }
 
     try {
@@ -609,9 +774,18 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     return izinList.filter((i) => i.sesiId === sesiId);
   };
 
+  // Asprak tidak boleh membaca `pembayaran` (FR-46); expose array kosong agar
+  // tidak ada data lama yang bocor bila peran berganti tanpa remount.
+  const pembayaranListTampil =
+    currentUser && kelompokPeran(currentUser.peran) === 'asprak'
+      ? []
+      : pembayaranList;
+
   const logout = async () => {
     setLaboratoriumList([]);
     setSemuaSesiList([]);
+    setTagihanList([]);
+    setPembayaranList([]);
     await authLogout();
   };
 
@@ -619,7 +793,7 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     <PraktikumContext.Provider
       value={{
         currentUser,
-        loading,
+        loading: loadingEfektif,
         error,
         retry,
         sesiList,
@@ -629,6 +803,8 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
         izinList,
         praktikanList,
         laboratoriumList,
+        tagihanList,
+        pembayaranList: pembayaranListTampil,
         logout,
         bukaSesi,
         tutupSesi,

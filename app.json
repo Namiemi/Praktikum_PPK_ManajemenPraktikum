@@ -52,6 +52,7 @@
       ],
       "expo-web-browser",
       "expo-status-bar",
+      "expo-sharing",
       "@react-native-firebase/messaging",
       "react-native-maps",
       [

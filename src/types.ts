@@ -8,9 +8,34 @@
  */
 
 /**
- * Peran pengguna dalam sistem praktikum.
+ * Peran pengguna dalam sistem praktikum (Sprint 4, FR-41).
+ *
+ * TODO FR-52: hapus `'asisten'` setelah modul lama di-rename menjadi `asprak`.
+ * Alias ini dipertahankan sementara agar layar Sprint 3 tetap dapat dikompilasi
+ * sebelum branch FR-52 di-merge. Akun baru tidak pernah didaftarkan sebagai `asisten`.
  */
-export type Peran = 'asisten' | 'praktikan';
+export type Peran = 'aslab' | 'asprak' | 'praktikan' | 'asisten';
+
+/** Peran yang boleh dipilih saat registrasi Sprint 4 (tanpa alias legacy). */
+export type PeranPendaftaran = 'aslab' | 'asprak' | 'praktikan';
+
+/** Urutan pilihan peran pada halaman registrasi. */
+export const PERAN_PENDAFTARAN: readonly PeranPendaftaran[] = [
+  'aslab',
+  'asprak',
+  'praktikan',
+];
+
+/** Label tampilan untuk setiap peran Sprint 4. */
+export const LABEL_PERAN: Record<PeranPendaftaran, string> = {
+  aslab: 'Aslab',
+  asprak: 'Asprak',
+  praktikan: 'Praktikan',
+};
+
+/** Nilai default kebijakan laboratorium bila dokumen belum mengisinya (FR-41). */
+export const GRACE_PERIOD_MENIT_DEFAULT = 15;
+export const NOMINAL_DENDA_DEFAULT = 10000;
 
 /**
  * Status siklus hidup sesi praktikum.
@@ -21,7 +46,7 @@ export type Peran = 'asisten' | 'praktikan';
 export type StatusSesi = 'BELUM_DIBUKA' | 'DIBUKA' | 'DITUTUP';
 
 /**
- * Entitas pengguna aplikasi (Asisten atau Praktikan).
+ * Entitas pengguna aplikasi (Aslab, Asprak, atau Praktikan).
  * Disimpan di `users/{uid}`.
  */
 export interface User {
@@ -35,19 +60,35 @@ export interface User {
   email: string;
   /** Peran aktif pengguna dalam sistem */
   peran: Peran;
-  /** ID dokumen kelas yang diikuti praktikan (`users/{uid}.kelas`). Hanya untuk praktikan */
+  /**
+   * ID laboratorium tempat pengguna ditugaskan (Sprint 4, FR-42).
+   * Selalu diisi `[]` oleh mapper service; `undefined` hanya untuk data legacy.
+   */
+  labIds?: string[];
+  /**
+   * @deprecated Sprint 4 memakai `labIds` + `laboratorium.praktikanIds`.
+   * TODO FR-52: hapus setelah layar praktikan migrasi.
+   */
   kelasId?: string | null;
-  /** Nama kelas yang diikuti praktikan (misal: 'A' atau 'B'), turunan dari `kelasId`. Hanya untuk praktikan */
+  /**
+   * @deprecated Nama kelas diturunkan dari `kelasId`.
+   * TODO FR-52: hapus setelah layar praktikan migrasi.
+   */
   kelas?: string;
-  /** Nama-nama kelas yang diampu. Hanya untuk asisten */
+  /**
+   * @deprecated Asprak mengampu lab lewat `laboratorium.asprakIds`.
+   * TODO FR-52: hapus setelah layar asisten migrasi.
+   */
   kelasDiampu?: string[];
   /** Token FCM perangkat untuk menerima notifikasi (Sprint 3) */
   fcmToken?: string | null;
+  /** Waktu dokumen dibuat */
+  dibuatPada?: Date;
 }
 
 /**
  * Entitas kelas praktikum. Disimpan di `kelas/{kelasId}`.
- * Daftar peserta tidak disimpan di dokumen ini, melainkan lewat `users/{uid}.kelas`.
+ * Peserta kelas = seluruh `laboratorium.praktikanIds` dari `labId` kelas (Sprint 4).
  */
 export interface Kelas {
   /** ID dokumen kelas */
@@ -56,10 +97,26 @@ export interface Kelas {
   nama: string;
   /** Nama mata kuliah praktikum */
   mataKuliah: string;
-  /** uid asisten pengampu */
+  /** ID laboratorium induk kelas (Sprint 4) */
+  labId?: string;
+  /** Nama laboratorium induk (denormalisasi tampilan) */
+  labNama?: string;
+  /** uid asprak pengampu (Sprint 4) */
+  asprakId?: string;
+  /** Nama asprak pengampu (Sprint 4) */
+  asprakNama?: string;
+  /**
+   * @deprecated Sprint 4 memakai `asprakId` + `laboratorium.asprakIds`.
+   * TODO FR-52: hapus setelah layar asisten migrasi.
+   */
   asistenId: string;
-  /** Nama asisten pengampu */
+  /**
+   * @deprecated Sprint 4 memakai `asprakNama`.
+   * TODO FR-52: hapus setelah layar asisten migrasi.
+   */
   asistenNama: string;
+  /** Waktu dokumen dibuat */
+  dibuatPada?: Date;
 }
 
 /**
@@ -88,10 +145,20 @@ export interface SesiPraktikum {
   ruang: string;
   /** ID laboratorium yang dipakai untuk validasi radius presensi (Sprint 3) */
   labId?: string | null;
-  /** Identifier asisten yang mengampu sesi ini */
+  /**
+   * @deprecated Sprint 4 memakai `asprakId`; Asprak pengampu ditentukan oleh
+   * `laboratorium.asprakIds`, bukan per sesi. TODO FR-52: hapus.
+   */
   asistenId: string;
-  /** Nama asisten pengampu */
+  /**
+   * @deprecated Sprint 4 memakai `asprakNama`.
+   * TODO FR-52: hapus setelah layar asisten migrasi.
+   */
   asistenNama: string;
+  /** uid asprak yang membuat sesi (informasi pembuat, bukan dasar hak akses) */
+  asprakId?: string;
+  /** Nama asprak pembuat sesi (denormalisasi tampilan) */
+  asprakNama?: string;
   /** Status sesi saat ini */
   status: StatusSesi;
   /**
@@ -107,6 +174,17 @@ export interface SesiPraktikum {
   dibukaPada?: Date;
   /** Waktu penutupan sesi (dari `ditutupPada`) */
   ditutupPada?: Date;
+  /**
+   * Acuan mulai sesi = `max(jamMulai, dibukaPada)`.
+   * Sumber kebenaran validasi keterlambatan (Sprint 4, FR-54).
+   */
+  acuanMulai?: Date;
+  /**
+   * Batas tepat waktu = `acuanMulai + gracePeriodMenit` laboratorium (Sprint 4, FR-54).
+   */
+  batasToleransi?: Date;
+  /** Waktu dokumen dibuat */
+  dibuatPada?: Date;
   /** Catatan tambahan atau modul sesi untuk informasi pendukung */
   catatan?: string;
   /**
@@ -143,6 +221,16 @@ export interface Presensi {
   jarakMeter?: number | null;
   /** true bila presensi dilakukan di dalam radius laboratorium (Sprint 3) */
   dalamRadius?: boolean | null;
+  /** Kode presensi yang dimasukkan praktikan (Sprint 4) */
+  kode?: string;
+  /** true bila waktu presensi melewati `batasToleransi` sesi (Sprint 4, FR-54) */
+  terlambat?: boolean;
+  /** Menit keterlambatan, `0` bila tepat waktu (Sprint 4, FR-54) */
+  menitTerlambat?: number;
+  /** Acuan mulai sesi saat presensi dicatat (Sprint 4, FR-54) */
+  acuanMulai?: Date;
+  /** Batas tepat waktu sesi saat presensi dicatat (Sprint 4, FR-54) */
+  batasToleransi?: Date;
 }
 
 /**
@@ -175,7 +263,18 @@ export interface Izin {
   praktikanId: string;
   praktikanNama: string;
   praktikanNim: string;
-  /** uid asisten pemilik sesi */
+  /** ID kelas sesi (Sprint 4) */
+  kelasId?: string;
+  /** ID laboratorium sesi (Sprint 4) */
+  labId?: string;
+  /** uid Asprak yang mengampu sesi (Sprint 4) */
+  asprakId?: string;
+  /** Nama Asprak pengampu (denormalisasi tampilan) */
+  asprakNama?: string;
+  /**
+   * @deprecated Sprint 4 memakai `asprakId` + `labId`.
+   * TODO FR-52: hapus setelah layar asisten migrasi.
+   */
   asistenId: string;
   /** Label sesi singkat (misal: 'Pemrograman Mobile · Pertemuan 3') */
   sesiLabel: string;
@@ -191,14 +290,16 @@ export interface Izin {
 }
 
 /**
- * Entitas laboratorium Informatika beserta titik koordinat dan radius presensi.
- * Disimpan di `laboratorium/{labId}` (Sprint 3).
+ * Entitas laboratorium Informatika beserta titik koordinat dan kebijakan presensi.
+ * Disimpan di `laboratorium/{labId}` (Sprint 3, diperluas Sprint 4).
  */
 export interface Laboratorium {
   /** ID dokumen laboratorium */
   id: string;
   /** Nama laboratorium */
   nama: string;
+  /** Nama mata kuliah praktikum yang dilayani lab (Sprint 4, FR-41) */
+  mataKuliah?: string;
   /** Lokasi atau nama gedung laboratorium */
   lokasi: string;
   /** Latitude titik pusat laboratorium */
@@ -207,14 +308,31 @@ export interface Laboratorium {
   longitude: number;
   /** Radius validasi presensi dalam meter */
   radius: number;
-  /** uid asisten yang membuat data laboratorium */
+  /** Toleransi keterlambatan dalam menit (default 15, Sprint 4) */
+  gracePeriodMenit?: number;
+  /** Nominal denda keterlambatan dalam rupiah (default 10000, Sprint 4) */
+  nominalDenda?: number;
+  /** uid Aslab pemilik data (shared admin) */
+  aslabId?: string;
+  /** Nama Aslab pemilik data (denormalisasi tampilan) */
+  aslabNama?: string;
+  /** uid seluruh Asprak yang ditugaskan pada lab ini */
+  asprakIds?: string[];
+  /** uid seluruh Praktikan yang ditugaskan pada lab ini */
+  praktikanIds?: string[];
+  /**
+   * @deprecated Sprint 4 memakai `aslabId` (shared admin semua lab).
+   * TODO FR-52: hapus setelah pemanggil lama migrasi.
+   */
   dibuatOleh: string;
   /** Waktu perubahan terakhir data laboratorium */
   diperbaruiPada?: Date;
+  /** Waktu dokumen dibuat */
+  dibuatPada?: Date;
 }
 
 /**
- * Data masukan form laboratorium (FR-35).
+ * Data masukan form laboratorium (FR-35, diperluas FR-47).
  */
 export interface LaboratoriumInput {
   nama: string;
@@ -223,15 +341,32 @@ export interface LaboratoriumInput {
   longitude: number;
   /** Radius validasi presensi dalam meter */
   radius: number;
+  /** Nama mata kuliah (FR-47) */
+  mataKuliah?: string;
+  /** Toleransi keterlambatan dalam menit (FR-47) */
+  gracePeriodMenit?: number;
+  /** Nominal denda keterlambatan dalam rupiah (FR-47) */
+  nominalDenda?: number;
+  /** uid Aslab pembuat/penanggung jawab (diisi service dari pengguna aktif) */
+  aslabId?: string;
+  /** Nama Aslab (diisi service dari pengguna aktif) */
+  aslabNama?: string;
+  /** uid Asprak awal yang ditugaskan ke lab */
+  asprakIds?: string[];
+  /** uid Praktikan awal yang ditugaskan ke lab */
+  praktikanIds?: string[];
 }
 
 /**
- * Jenis notifikasi kegiatan praktikum (Sprint 3).
+ * Jenis notifikasi kegiatan praktikum (Sprint 3, diperluas Sprint 4).
  */
 export type TipeNotifikasi =
   | 'SESI_DIBUKA'
   | 'JADWAL_DIUBAH'
-  | 'IZIN_DIPUTUSKAN';
+  | 'IZIN_DIPUTUSKAN'
+  | 'TAGIHAN_DENDA_BARU'
+  | 'PEMBAYARAN_BERHASIL'
+  | 'PEMBAYARAN_GAGAL';
 
 /**
  * Entitas notifikasi kegiatan praktikum. Disimpan di `notifikasi/{notifId}`.
@@ -249,6 +384,10 @@ export interface Notifikasi {
   sesiId?: string;
   /** ID kelas penerima, bila ada */
   kelasId?: string;
+  /** ID tagihan denda terkait, bila ada (Sprint 4) */
+  tagihanId?: string;
+  /** ID order pembayaran terkait, bila ada (Sprint 4) */
+  orderId?: string;
   /** uid pengguna penerima notifikasi */
   targetUid: string;
   /** Waktu notifikasi dibuat */
@@ -256,7 +395,7 @@ export interface Notifikasi {
 }
 
 /**
- * Data masukan pembuatan notifikasi (FR-40).
+ * Data masukan pembuatan notifikasi (FR-40, diperluas FR-54/FR-57).
  */
 export interface NotifikasiInput {
   tipe: TipeNotifikasi;
@@ -264,15 +403,108 @@ export interface NotifikasiInput {
   pesan: string;
   sesiId?: string;
   kelasId?: string;
+  tagihanId?: string;
+  orderId?: string;
   targetUid: string;
 }
 
 /**
- * Data masukan form kelas (FR-21).
+ * Status tagihan denda (Sprint 4, FR-41).
+ * Hanya `belum_bayar` yang boleh ditulis client; sisanya lewat backend Admin SDK.
+ */
+export type StatusTagihan = 'belum_bayar' | 'pending' | 'lunas' | 'gagal';
+
+/**
+ * Entitas tagihan denda keterlambatan. Disimpan di `tagihan/{sesiId}_{uid}`.
+ * ID deterministik menjamin maksimal satu tagihan per kejadian keterlambatan.
+ */
+export interface TagihanDenda {
+  /** ID dokumen (`{sesiId}_{uid}`) */
+  id: string;
+  /** ID sesi penyebab denda */
+  sesiId: string;
+  /** uid praktikan (= ID dokumen presensi) */
+  presensiId: string;
+  /** ID laboratorium pelaksana sesi */
+  labId: string;
+  /** Nama mata kuliah (denormalisasi tampilan) */
+  mataKuliah: string;
+  /** Label sesi singkat (misal: 'Pemrograman Mobile · Pertemuan 3') */
+  sesiLabel: string;
+  praktikanId: string;
+  praktikanNama: string;
+  praktikanNim: string;
+  /** Nominal denda dalam rupiah */
+  nominal: number;
+  /** Menit keterlambatan saat presensi dicatat */
+  menitTerlambat: number;
+  status: StatusTagihan;
+  /** orderId pembayaran terakhir yang dibuat backend */
+  orderIdTerakhir?: string | null;
+  /** Tanggal tagihan dibuat (YYYY-MM-DD) */
+  tanggalTagihan?: string;
+  /** Waktu lunas terverifikasi webhook */
+  dibayarPada?: Date;
+  dibuatPada?: Date;
+}
+
+/** Status transaksi pembayaran Midtrans (Sprint 4, FR-41). */
+export type StatusPembayaran = 'pending' | 'success' | 'failed';
+
+/**
+ * Entitas transaksi pembayaran. Disimpan di `pembayaran/{orderId}` dan
+ * ditulis eksklusif oleh backend (Firebase Admin SDK).
+ */
+export interface TransaksiPembayaran {
+  /** ID dokumen = `orderId` Midtrans */
+  id: string;
+  /** orderId Midtrans (sama dengan `id`, memudahkan pemakaian kontrak REST) */
+  orderId: string;
+  tagihanId: string;
+  sesiId: string;
+  labId: string;
+  /** Label sesi singkat (denormalisasi tampilan) */
+  sesiLabel: string;
+  praktikanId: string;
+  praktikanNama: string;
+  praktikanNim: string;
+  nominal: number;
+  status: StatusPembayaran;
+  /** Metode pembayaran dari webhook, bila tersedia */
+  metodePembayaran?: string | null;
+  snapToken?: string | null;
+  redirectUrl?: string | null;
+  /** Tanggal tagihan asal (YYYY-MM-DD) */
+  tanggalTagihan?: string;
+  /** Waktu transaksi dibuat/diperbarui backend */
+  waktuTransaksi?: Date;
+  diperbaruiPada?: Date;
+}
+
+/**
+ * Dokumen `roleWhitelist/{email}` penentu peran saat registrasi (Sprint 4, FR-42).
+ */
+export interface RoleWhitelist {
+  /** Email pengguna (sekaligus ID dokumen, huruf kecil) */
+  email: string;
+  peran: 'aslab' | 'asprak';
+  ditambahkanPada?: Date;
+}
+
+/**
+ * Data masukan form kelas (FR-21, diperluas FR-52).
  */
 export interface KelasInput {
   nama: string;
   mataKuliah: string;
+  /** ID laboratorium induk kelas (Sprint 4) */
+  labId?: string;
+  /** Nama laboratorium induk (denormalisasi tampilan) */
+  labNama?: string;
+  /** uid asprak pengampu (Sprint 4) */
+  asprakId?: string;
+  /** Nama asprak pengampu (Sprint 4) */
+  asprakNama?: string;
 }
 
 /**
@@ -291,6 +523,10 @@ export interface SesiInput {
   ruang: string;
   /** ID laboratorium yang dipakai untuk validasi radius presensi (Sprint 3) */
   labId?: string | null;
+  /** uid asprak pembuat sesi (diisi service dari pengguna aktif) */
+  asprakId?: string;
+  /** Nama asprak pembuat sesi */
+  asprakNama?: string;
   catatan?: string;
 }
 
@@ -346,6 +582,10 @@ export interface PraktikumContextType {
   praktikanList: User[];
   /** Daftar seluruh laboratorium Informatika (Sprint 3) */
   laboratoriumList: Laboratorium[];
+  /** Tagihan denda milik pengguna aktif (praktikan) atau seluruh lab (aslab/asprak) */
+  tagihanList: TagihanDenda[];
+  /** Riwayat pembayaran milik pengguna aktif (praktikan) atau seluruh lab (aslab) */
+  pembayaranList: TransaksiPembayaran[];
 
   /**
    * Mengakhiri sesi login pengguna aktif (signOut).

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -14,15 +13,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { UserAvatar } from '@/components/icons/asisten-avatar';
-import { CheckIcon, SearchIcon } from '@/components/icons/praktikum-theme-icons';
+import { CheckIcon } from '@/components/icons/praktikum-theme-icons';
 import { useAndroidKeyboardHeight } from '@/hooks/use-keyboard-height';
-import { Kelas, KelasInput, User } from '@/types';
+import { Kelas, KelasInput, Laboratorium } from '@/types';
 import { validateRequired } from '@/utils/validation';
 
 export interface KelasFormModalProps {
   visible: boolean;
   editingKelas: Kelas | null;
+  /** Laboratorium tempat Asprak ditugaskan (`asprakId in lab.asprakIds`) */
+  labTugas: Laboratorium[];
   submitting: boolean;
   errorMessage: string | null;
   onSubmit: (input: KelasInput) => Promise<boolean>;
@@ -31,6 +31,7 @@ export interface KelasFormModalProps {
 
 function KelasFormContent({
   editingKelas,
+  labTugas,
   submitting,
   errorMessage,
   onSubmit,
@@ -39,18 +40,26 @@ function KelasFormContent({
   const insets = useSafeAreaInsets();
   const keyboardHeight = useAndroidKeyboardHeight();
   const [nama, setNama] = useState(editingKelas?.nama ?? '');
-  const [mataKuliah, setMataKuliah] = useState(editingKelas?.mataKuliah ?? '');
+  const [labId, setLabId] = useState<string | null>(
+    editingKelas?.labId ?? (labTugas.length === 1 ? labTugas[0].id : null)
+  );
   const [namaError, setNamaError] = useState<string | null>(null);
-  const [matkulError, setMatkulError] = useState<string | null>(null);
+  const [labError, setLabError] = useState<string | null>(null);
+  const labTerpilih = labTugas.find((l) => l.id === labId);
 
   const handleSave = async () => {
     const errNama = validateRequired(nama, 'Nama kelas');
-    const errMatkul = validateRequired(mataKuliah, 'Mata kuliah');
+    const errLab = labTerpilih ? null : 'Pilih laboratorium tempat Anda ditugaskan.';
     setNamaError(errNama);
-    setMatkulError(errMatkul);
-    if (errNama || errMatkul) return;
+    setLabError(errLab);
+    if (errNama || !labTerpilih) return;
 
-    await onSubmit({ nama, mataKuliah });
+    await onSubmit({
+      nama,
+      mataKuliah: labTerpilih.mataKuliah || labTerpilih.nama,
+      labId: labTerpilih.id,
+      labNama: labTerpilih.nama,
+    });
   };
 
   return (
@@ -100,21 +109,39 @@ function KelasFormContent({
           </View>
 
           <View style={styles.fieldGroup}>
-            <Text style={styles.label}>Mata Kuliah</Text>
-            <TextInput
-              style={[styles.input, !!matkulError && styles.inputError]}
-              placeholder="Contoh: Pemrograman Mobile"
-              placeholderTextColor="#8C9786"
-              value={mataKuliah}
-              onChangeText={(text) => {
-                setMataKuliah(text);
-                if (matkulError) setMatkulError(null);
-              }}
-              editable={!submitting}
-            />
-            {matkulError ? (
-              <Text style={styles.fieldError}>{matkulError}</Text>
-            ) : null}
+            <Text style={styles.label}>Laboratorium & Mata Kuliah</Text>
+            {labTugas.length === 0 ? (
+              <Text style={styles.fieldError}>
+                Anda belum ditugaskan ke laboratorium mana pun. Hubungi Aslab.
+              </Text>
+            ) : (
+              labTugas.map((lab) => {
+                const aktif = lab.id === labId;
+                return (
+                  <Pressable
+                    key={lab.id}
+                    style={[styles.labOption, aktif && styles.labOptionAktif]}
+                    onPress={() => {
+                      setLabId(lab.id);
+                      if (labError) setLabError(null);
+                    }}
+                    disabled={submitting}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: aktif, disabled: submitting }}
+                    accessibilityLabel={`${lab.nama}, ${lab.mataKuliah ?? ''}`}
+                  >
+                    <View style={styles.labInfo}>
+                      <Text style={styles.labNama}>{lab.nama}</Text>
+                      <Text style={styles.labMatkul}>
+                        {lab.mataKuliah || 'Mata kuliah belum diatur'}
+                      </Text>
+                    </View>
+                    {aktif ? <CheckIcon size={16} color="#2D3E2D" /> : null}
+                  </Pressable>
+                );
+              })
+            )}
+            {labError ? <Text style={styles.fieldError}>{labError}</Text> : null}
           </View>
         </ScrollView>
 
@@ -158,7 +185,8 @@ function KelasFormContent({
 }
 
 /**
- * Modal bottom-sheet untuk menambah atau mengubah kelas praktikum (FR-21).
+ * Modal bottom-sheet untuk menambah atau mengubah kelas praktikum (FR-21, FR-52).
+ * Peserta tidak diatur di sini; distribusi praktikan dilakukan Aslab per laboratorium.
  */
 export function KelasFormModal(props: KelasFormModalProps) {
   return (
@@ -172,161 +200,13 @@ export function KelasFormModal(props: KelasFormModalProps) {
         <KelasFormContent
           key={props.editingKelas?.id ?? 'new'}
           editingKelas={props.editingKelas}
+          labTugas={props.labTugas}
           submitting={props.submitting}
           errorMessage={props.errorMessage}
           onSubmit={props.onSubmit}
           onClose={props.onClose}
         />
       ) : null}
-    </Modal>
-  );
-}
-
-export interface PesertaKelasModalProps {
-  kelas: Kelas | null;
-  praktikanList: User[];
-  searchQuery: string;
-  onChangeSearch: (query: string) => void;
-  togglingUid: string | null;
-  errorMessage: string | null;
-  onTogglePeserta: (praktikan: User) => void;
-  onClose: () => void;
-}
-
-/**
- * Modal bottom-sheet pemilih peserta kelas praktikum (FR-21).
- */
-export function PesertaKelasModal({
-  kelas,
-  praktikanList,
-  searchQuery,
-  onChangeSearch,
-  togglingUid,
-  errorMessage,
-  onTogglePeserta,
-  onClose,
-}: PesertaKelasModalProps) {
-  const insets = useSafeAreaInsets();
-  const keyboardHeight = useAndroidKeyboardHeight();
-  const terdaftarCount = kelas
-    ? praktikanList.filter((p) => p.kelasId === kelas.id).length
-    : 0;
-
-  return (
-    <Modal
-      transparent
-      visible={kelas !== null}
-      animationType="slide"
-      onRequestClose={onClose}
-    >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.backdrop}
-      >
-        <Pressable style={styles.backdropDismiss} onPress={onClose} />
-        <View
-          style={[
-            styles.sheetContainer,
-            styles.pesertaSheet,
-            { paddingBottom: Math.max(insets.bottom, 16) + 12 + keyboardHeight },
-          ]}
-        >
-          <View style={styles.dragHandle} />
-
-          <View style={styles.pesertaHeader}>
-            <Text style={styles.title}>
-              Peserta Kelas {kelas?.nama ?? ''}
-            </Text>
-            <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>
-                {terdaftarCount} Terdaftar
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.divider} />
-
-          {errorMessage ? (
-            <View style={styles.errorBanner}>
-              <Text style={styles.errorBannerText}>{errorMessage}</Text>
-            </View>
-          ) : null}
-
-          <View style={styles.searchWrapper}>
-            <SearchIcon size={16} color="#8C9786" />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Cari Nama atau NIM"
-              placeholderTextColor="#8C9786"
-              value={searchQuery}
-              onChangeText={onChangeSearch}
-              autoCapitalize="none"
-            />
-          </View>
-
-          <View style={styles.listCard}>
-            <FlatList
-              data={praktikanList}
-              keyExtractor={(item) => item.id}
-              showsVerticalScrollIndicator={false}
-              style={styles.pesertaList}
-              renderItem={({ item }) => {
-                const isMember = kelas !== null && item.kelasId === kelas.id;
-                const hasOtherClass =
-                  kelas !== null &&
-                  item.kelasId !== null &&
-                  item.kelasId !== undefined &&
-                  item.kelasId !== kelas.id;
-                const isBusy = togglingUid === item.id;
-
-                return (
-                  <Pressable
-                    style={[styles.userRow, isMember && styles.userRowSelected]}
-                    onPress={() => onTogglePeserta(item)}
-                    disabled={isBusy}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isMember }}
-                  >
-                    <UserAvatar userId={item.id} nama={item.nama} size={36} />
-                    <View style={styles.userInfo}>
-                      <Text style={styles.userName}>{item.nama}</Text>
-                      <Text style={styles.userNim}>
-                        ({item.nim}){hasOtherClass ? ' • Kelas lain' : ''}
-                      </Text>
-                    </View>
-                    {isBusy ? (
-                      <ActivityIndicator size="small" color="#3E5033" />
-                    ) : isMember ? (
-                      <View style={styles.checkWrapper}>
-                        <CheckIcon size={18} color="#3E5033" />
-                      </View>
-                    ) : null}
-                  </Pressable>
-                );
-              }}
-              ListEmptyComponent={
-                <View style={styles.emptyListBox}>
-                  <Text style={styles.emptyListText}>
-                    Praktikan tidak ditemukan.
-                  </Text>
-                </View>
-              }
-            />
-          </View>
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.doneButton,
-              pressed && styles.buttonPressed,
-            ]}
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Selesai"
-          >
-            <Text style={styles.primaryButtonText}>Selesai</Text>
-          </Pressable>
-        </View>
-      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -355,9 +235,6 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 10,
   },
-  pesertaSheet: {
-    maxHeight: '90%',
-  },
   kelasFormSheet: {
     maxHeight: '90%',
   },
@@ -372,30 +249,12 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginBottom: 14,
   },
-  pesertaHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
   title: {
     fontSize: 19,
     fontWeight: '700',
     lineHeight: 24,
     color: '#1C281C',
     textAlign: 'center',
-  },
-  countBadge: {
-    backgroundColor: '#E5EAD7',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  countBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#2D3E2D',
-    fontVariant: ['tabular-nums'],
   },
   divider: {
     height: 1,
@@ -413,6 +272,34 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#9E3B2B',
+  },
+  labOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E6E4DD',
+    backgroundColor: '#FFFFFF',
+    marginBottom: 8,
+  },
+  labOptionAktif: {
+    borderColor: '#2D3E2D',
+    backgroundColor: '#F3F6EE',
+  },
+  labInfo: {
+    flex: 1,
+  },
+  labNama: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1C281C',
+  },
+  labMatkul: {
+    fontSize: 12,
+    color: '#5A6B5A',
+    marginTop: 2,
   },
   fieldGroup: {
     marginBottom: 14,
@@ -475,80 +362,5 @@ const styles = StyleSheet.create({
   },
   buttonPressed: {
     opacity: 0.84,
-  },
-  searchWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 46,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 9999,
-    borderWidth: 1,
-    borderColor: '#EAE3D5',
-    paddingHorizontal: 16,
-    gap: 10,
-    marginBottom: 12,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: '#23311E',
-  },
-  listCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 6,
-    borderWidth: 1,
-    borderColor: '#EFE8DC',
-    flexShrink: 1,
-    maxHeight: 280,
-    marginBottom: 16,
-  },
-  pesertaList: {
-    flexGrow: 0,
-  },
-  userRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    marginBottom: 2,
-  },
-  userRowSelected: {
-    backgroundColor: '#E6EFE1',
-  },
-  userInfo: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  userName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#212F1C',
-  },
-  userNim: {
-    fontSize: 12,
-    color: '#55634E',
-    marginTop: 2,
-    fontVariant: ['tabular-nums'],
-  },
-  checkWrapper: {
-    marginLeft: 8,
-    marginRight: 4,
-  },
-  emptyListBox: {
-    paddingVertical: 24,
-    alignItems: 'center',
-  },
-  emptyListText: {
-    fontSize: 13,
-    color: '#8C9786',
-  },
-  doneButton: {
-    backgroundColor: '#2D3E2D',
-    borderRadius: 14,
-    paddingVertical: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

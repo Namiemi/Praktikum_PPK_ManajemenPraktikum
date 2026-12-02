@@ -15,9 +15,9 @@ export default function IndexScreen() {
     return <Redirect href="/(auth)/login" />;
   }
 
-  // TODO FR-47/FR-52: arahkan aslab/asprak ke dashboard masing-masing.
+  // TODO FR-47: arahkan aslab ke dashboard Aslab.
   if (currentUser.peran !== 'praktikan') {
-    return <Redirect href="/asisten/jadwal" />;
+    return <Redirect href="/asprak/jadwal" />;
   }
 
   return <Redirect href="/praktikan/jadwal" />;

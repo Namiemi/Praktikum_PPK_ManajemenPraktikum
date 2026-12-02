@@ -42,6 +42,7 @@ export function AsistenPanel({ sesi }: AsistenPanelProps) {
     kelasList,
     laboratoriumList,
     praktikanList,
+    sesiList,
   } = usePraktikum();
   const [confirmType, setConfirmType] = useState<ConfirmActionType>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -173,19 +174,22 @@ export function AsistenPanel({ sesi }: AsistenPanelProps) {
           </Pressable>
         )}
 
-        <Pressable
-          style={({ pressed }) => [
-            styles.actionPill,
-            styles.deletePill,
-            pressed && styles.buttonPressed,
-          ]}
-          onPress={() => setConfirmType('hapus')}
-          accessibilityRole="button"
-          accessibilityLabel="Hapus sesi"
-        >
-          <TrashIcon size={13} color="#9E3B2B" />
-          <Text style={styles.deletePillText}>Hapus</Text>
-        </Pressable>
+        {/* Sesi yang pernah dibuka menyimpan presensi & tagihan, jadi tidak boleh dihapus (FR-52). */}
+        {sesi.status === 'BELUM_DIBUKA' && (
+          <Pressable
+            style={({ pressed }) => [
+              styles.actionPill,
+              styles.deletePill,
+              pressed && styles.buttonPressed,
+            ]}
+            onPress={() => setConfirmType('hapus')}
+            accessibilityRole="button"
+            accessibilityLabel="Hapus sesi"
+          >
+            <TrashIcon size={13} color="#9E3B2B" />
+            <Text style={styles.deletePillText}>Hapus</Text>
+          </Pressable>
+        )}
       </View>
 
       {/* Kondisi 03: Sesi Belum Dibuka */}
@@ -324,6 +328,7 @@ export function AsistenPanel({ sesi }: AsistenPanelProps) {
         editingSesi={sesi}
         kelasList={kelasList}
         laboratoriumList={laboratoriumList}
+        sesiList={sesiList}
         submitting={submitting}
         errorMessage={editError}
         onSubmit={handleEditSubmit}

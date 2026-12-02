@@ -36,9 +36,8 @@ export function useKelolaIzin() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   // ponytail: derived state langsung dari context tanpa sinkronisasi useEffect
-  const izinMilikAsisten = izinList
-    .filter((item) => item.asistenId === currentUser?.id)
-    .sort(compareIzinOrder);
+  // Izin sudah dibatasi ke laboratorium tugas Asprak oleh PraktikumProvider (labIds).
+  const izinMilikAsisten = [...izinList].sort(compareIzinOrder);
 
   const filteredIzin =
     selectedFilter === 'SEMUA'

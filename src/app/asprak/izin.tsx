@@ -13,6 +13,10 @@ import {
   IzinReviewCard,
 } from '@/components/izin-review-card';
 import { LoadingState } from '@/components/loading-state';
+import {
+  PaginationControls,
+  usePagination,
+} from '@/components/pagination-controls';
 import { FilterStatusIzin, useKelolaIzin } from '@/hooks/use-kelola-izin';
 
 const FILTER_OPTIONS: { value: FilterStatusIzin; label: string }[] = [
@@ -42,6 +46,7 @@ export default function AsistenIzinScreen() {
     handleCloseKeputusan,
     handleConfirmKeputusan,
   } = useKelolaIzin();
+  const pagination = usePagination(filteredIzin);
 
   if (loading) {
     return <LoadingState pesan="Memuat pengajuan izin..." />;
@@ -58,7 +63,7 @@ export default function AsistenIzinScreen() {
       </View>
 
       <FlatList
-        data={filteredIzin}
+        data={pagination.itemsHalaman}
         style={styles.list}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
@@ -72,7 +77,7 @@ export default function AsistenIzinScreen() {
                 size={38}
               />
               <Text style={styles.profileName}>
-                {currentUser?.nama ?? 'Asisten Praktikum'}
+                {currentUser?.nama ?? 'Asprak'}
               </Text>
             </View>
 
@@ -128,6 +133,16 @@ export default function AsistenIzinScreen() {
             />
           </View>
         )}
+        ListFooterComponent={
+          <PaginationControls
+            halaman={pagination.halaman}
+            totalHalaman={pagination.totalHalaman}
+            totalItem={pagination.totalItem}
+            labelItem="pengajuan"
+            onSebelumnya={pagination.sebelumnya}
+            onBerikutnya={pagination.berikutnya}
+          />
+        }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <EmptyAttendanceIllustration width={150} height={150} />

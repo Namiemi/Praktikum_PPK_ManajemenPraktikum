@@ -26,19 +26,31 @@ import {
 import { Kelas, Laboratorium, SesiInput, SesiPraktikum } from '@/types';
 import { formatDateIndo } from '@/utils';
 import {
-  validateBilanganPositif,
+  hitungDurasiMenit,
+  hitungPertemuanBerikutnya,
+  PRESET_DURASI_MENIT,
+  validateDurasiSesi,
   validateJadwalBelumLewat,
   validateJam,
-  validateRentangJam,
   validateRequired,
   validateTanggal,
 } from '@/utils/validation';
+
+/** Menambahkan sejumlah menit ke jam HH:MM; `null` bila melewati hari yang sama. */
+function tambahMenit(jam: string, menit: number): string | null {
+  const [h, m] = jam.split(':').map(Number);
+  const total = h * 60 + m + menit;
+  if (total >= 24 * 60) return null;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
 
 export interface SesiFormModalProps {
   visible: boolean;
   editingSesi: SesiPraktikum | null;
   kelasList: Kelas[];
   laboratoriumList: Laboratorium[];
+  /** Seluruh sesi milik Asprak, untuk menghitung nomor pertemuan otomatis */
+  sesiList: SesiPraktikum[];
   submitting: boolean;
   errorMessage: string | null;
   onSubmit: (input: SesiInput) => Promise<boolean>;
@@ -48,19 +60,19 @@ export interface SesiFormModalProps {
 interface SesiErrors {
   kelas?: string | null;
   lab?: string | null;
-  pertemuan?: string | null;
   topik?: string | null;
   tanggal?: string | null;
   jamMulai?: string | null;
   jamSelesai?: string | null;
 }
 
-type SesiFieldScrollKey = 'pertemuan' | 'topik' | 'catatan';
+type SesiFieldScrollKey = 'topik' | 'catatan';
 
 function SesiFormContent({
   editingSesi,
   kelasList,
   laboratoriumList,
+  sesiList,
   submitting,
   errorMessage,
   onSubmit,
@@ -90,9 +102,6 @@ function SesiFormContent({
   const [kelasId, setKelasId] = useState(editingSesi?.kelasId ?? '');
   const [kelasNama, setKelasNama] = useState(editingSesi?.kelas ?? '');
   const [mataKuliah, setMataKuliah] = useState(editingSesi?.mataKuliah ?? '');
-  const [pertemuan, setPertemuan] = useState(
-    editingSesi ? String(editingSesi.pertemuan) : ''
-  );
   const [labId, setLabId] = useState(initialLab?.id ?? '');
   const [ruang, setRuang] = useState(
     initialLab?.nama ?? editingSesi?.ruang ?? ''
@@ -187,11 +196,41 @@ function SesiFormContent({
     }
   };
 
+  // Nomor pertemuan otomatis: sesi lama tetap memakai nomornya, sesi baru `count + 1`.
+  const pertemuan = editingSesi
+    ? editingSesi.pertemuan
+    : kelasId
+      ? hitungPertemuanBerikutnya(sesiList.filter((s) => s.kelasId === kelasId))
+      : null;
+
+  const durasiMenit = hitungDurasiMenit(jamMulai, jamSelesai);
+
   const handleSelectKelas = (selected: Kelas) => {
     setKelasId(selected.id);
     setKelasNama(selected.nama);
     setMataKuliah(selected.mataKuliah);
-    setErrors((prev) => ({ ...prev, kelas: null }));
+    // Laboratorium default mengikuti kelas; tetap bisa diganti bila ruang berpindah.
+    const labKelas = laboratoriumList.find((l) => l.id === selected.labId);
+    if (labKelas && !editingSesi) {
+      setLabId(labKelas.id);
+      setRuang(labKelas.nama);
+    }
+    setErrors((prev) => ({ ...prev, kelas: null, lab: labKelas ? null : prev.lab }));
+  };
+
+  const handlePilihDurasi = (menit: number) => {
+    const mulai = validateJam(jamMulai, 'Jam mulai') ? '08:00' : jamMulai;
+    const selesai = tambahMenit(mulai, menit);
+    if (!selesai) {
+      setErrors((prev) => ({
+        ...prev,
+        jamSelesai: 'Durasi melewati tengah malam. Pilih jam mulai lebih awal.',
+      }));
+      return;
+    }
+    setJamMulai(mulai);
+    setJamSelesai(selesai);
+    setErrors((prev) => ({ ...prev, jamMulai: null, jamSelesai: null }));
   };
 
   const handleSelectLab = (selected: Laboratorium) => {
@@ -205,9 +244,9 @@ function SesiFormContent({
   const handleSave = async () => {
     const errJamMulai = validateJam(jamMulai, 'Jam mulai');
     const errJamSelesaiFormat = validateJam(jamSelesai, 'Jam selesai');
-    const errRentang =
+    const errDurasi =
       !errJamMulai && !errJamSelesaiFormat
-        ? validateRentangJam(jamMulai, jamSelesai)
+        ? validateDurasiSesi(jamMulai, jamSelesai)
         : null;
 
     const errTanggal = validateTanggal(tanggal);
@@ -224,21 +263,20 @@ function SesiFormContent({
     const nextErrors: SesiErrors = {
       kelas: validateRequired(kelasId, 'Kelas'),
       lab: validateRequired(labId, 'Laboratorium'),
-      pertemuan: validateBilanganPositif(pertemuan, 'Pertemuan'),
       topik: validateRequired(topik, 'Topik'),
       tanggal: errTanggal,
       jamMulai: errJamMulai ?? errLewat,
-      jamSelesai: errJamSelesaiFormat ?? errRentang,
+      jamSelesai: errJamSelesaiFormat ?? errDurasi,
     };
 
     setErrors(nextErrors);
-    if (Object.values(nextErrors).some(Boolean)) return;
+    if (Object.values(nextErrors).some(Boolean) || pertemuan === null) return;
 
     await onSubmit({
       kelasId,
       kelas: kelasNama,
       mataKuliah,
-      pertemuan: Number(pertemuan.trim()),
+      pertemuan,
       labId: labId || null,
       ruang: selectedLab?.nama ?? ruang,
       topik,
@@ -338,7 +376,7 @@ function SesiFormContent({
             <Text style={styles.label}>Pilih Laboratorium</Text>
             {laboratoriumList.length === 0 ? (
               <Text style={styles.emptyKelasText}>
-                Belum ada laboratorium. Tambahkan data laboratorium di tab Peta terlebih dahulu.
+                Belum ada laboratorium. Hubungi Aslab untuk menambahkan laboratorium.
               </Text>
             ) : (
               <ScrollView
@@ -389,29 +427,18 @@ function SesiFormContent({
             ) : null}
           </View>
 
-          <View
-            style={styles.fieldGroup}
-            onLayout={(e) => recordFieldLayout('pertemuan', e)}
-          >
-            <Text style={styles.label}>Pertemuan</Text>
-            <TextInput
-              style={[styles.input, !!errors.pertemuan && styles.inputError]}
-              placeholder="1"
-              placeholderTextColor="#8C9786"
-              keyboardType="number-pad"
-              value={pertemuan}
-              onChangeText={(text) => {
-                setPertemuan(text.replace(/\D/g, ''));
-                clearError('pertemuan');
-              }}
-              onFocus={() => handleFieldFocus('pertemuan')}
-              onPressIn={() => handleFieldFocus('pertemuan')}
-              onBlur={() => setIsInputFocused(false)}
-              editable={!submitting}
-            />
-            {errors.pertemuan ? (
-              <Text style={styles.fieldError}>{errors.pertemuan}</Text>
-            ) : null}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>Pertemuan (otomatis)</Text>
+            <View style={[styles.input, styles.readOnlyField]}>
+              <Text style={pertemuan ? styles.pickerText : styles.pickerPlaceholder}>
+                {pertemuan ? `Pertemuan ${pertemuan}` : 'Pilih kelas terlebih dahulu'}
+              </Text>
+            </View>
+            <Text style={styles.labMetaText}>
+              {editingSesi
+                ? 'Nomor pertemuan tidak berubah saat sesi diubah.'
+                : 'Dihitung dari jumlah sesi pada kelas ini + 1.'}
+            </Text>
           </View>
 
           <View
@@ -524,6 +551,45 @@ function SesiFormContent({
                 <Text style={styles.fieldError}>{errors.jamSelesai}</Text>
               ) : null}
             </View>
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>
+              Durasi Cepat{durasiMenit !== null && durasiMenit > 0 ? ` · ${durasiMenit} menit` : ''}
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}
+              keyboardShouldPersistTaps="handled"
+            >
+              {PRESET_DURASI_MENIT.map((menit) => {
+                const isActive = durasiMenit === menit;
+                return (
+                  <Pressable
+                    key={menit}
+                    style={[styles.chip, isActive ? styles.chipActive : styles.chipInactive]}
+                    onPress={() => handlePilihDurasi(menit)}
+                    disabled={submitting}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Durasi ${menit} menit`}
+                    accessibilityState={{ selected: isActive }}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        isActive ? styles.chipTextActive : styles.chipTextInactive,
+                      ]}
+                    >
+                      {menit} mnt
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <Text style={styles.labMetaText}>
+              Durasi sesi 30–240 menit. Memilih durasi akan mengisi jam selesai otomatis.
+            </Text>
           </View>
 
           <View
@@ -640,6 +706,7 @@ export function SesiFormModal(props: SesiFormModalProps) {
           editingSesi={props.editingSesi}
           kelasList={props.kelasList}
           laboratoriumList={props.laboratoriumList}
+          sesiList={props.sesiList}
           submitting={props.submitting}
           errorMessage={props.errorMessage}
           onSubmit={props.onSubmit}
@@ -655,6 +722,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(28, 40, 28, 0.65)',
     justifyContent: 'flex-end',
+  },
+  readOnlyField: {
+    justifyContent: 'center',
+    backgroundColor: '#F1EFE8',
   },
   backdropDismiss: {
     flex: 1,

@@ -62,20 +62,20 @@ function RouteGuard({ children }: { children: React.ReactNode }) {
         router.replace('/(auth)/login');
       }
     } else {
-      // Peran non-praktikan (aslab/asprak) sementara memakai modul `/asisten`.
+      // Aslab sementara memakai modul `/asprak` sampai modul `/aslab` (FR-47) tersedia.
       const peranPraktikan = currentUser.peran === 'praktikan';
-      const tujuanNonPraktikan = '/asisten/jadwal' as const;
+      const tujuanNonPraktikan = '/asprak/jadwal' as const;
 
       // Sudah login: jika berada di halaman login/register atau root, arahkan ke dashboard peran
       if (inAuthGroup || !segments[0]) {
         if (peranPraktikan) {
           router.replace('/praktikan/jadwal');
         } else {
-          // TODO FR-47/FR-52: arahkan aslab/asprak ke dashboard masing-masing.
+          // TODO FR-47: arahkan aslab ke dashboard Aslab.
           router.replace(tujuanNonPraktikan);
         }
-      } else if (segments[0] === 'asisten' && peranPraktikan) {
-        // Praktikan mencoba akses halaman asisten
+      } else if (segments[0] === 'asprak' && peranPraktikan) {
+        // Praktikan mencoba akses halaman asprak
         router.replace('/praktikan/jadwal');
       } else if (segments[0] === 'praktikan' && !peranPraktikan) {
         // Aslab/Asprak mencoba akses halaman praktikan
@@ -116,7 +116,7 @@ function RootContent() {
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-          <Stack.Screen name="asisten" options={{ headerShown: false }} />
+          <Stack.Screen name="asprak" options={{ headerShown: false }} />
           <Stack.Screen name="praktikan" options={{ headerShown: false }} />
           <Stack.Screen
             name="presensi/[sesiId]"

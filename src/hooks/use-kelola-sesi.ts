@@ -39,9 +39,9 @@ export function useKelolaSesi() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   // ponytail: derived state langsung tanpa sinkronisasi useEffect
-  const sesiMilikAsisten = sesiList
-    .filter((s) => s.asistenId === currentUser?.id)
-    .sort(bandingkanSesiJadwal);
+  // Sesi sudah dibatasi ke laboratorium tugas Asprak oleh PraktikumProvider (labIds),
+  // sehingga beberapa Asprak dalam satu lab melihat jadwal yang sama.
+  const sesiMilikAsisten = [...sesiList].sort(bandingkanSesiJadwal);
 
   const filterOptions = extractJadwalFilterOptions(sesiMilikAsisten);
   const hasActiveFilter = hasActiveJadwalFilter(filterState);
@@ -103,6 +103,11 @@ export function useKelolaSesi() {
   };
 
   const handleRequestHapus = (sesi: SesiPraktikum) => {
+    // Sesi yang pernah dibuka menyimpan presensi, tagihan, dan pembayaran (FR-52).
+    if (sesi.status !== 'BELUM_DIBUKA') {
+      setActionError('Sesi yang sudah dibuka atau ditutup tidak dapat dihapus.');
+      return;
+    }
     setActionError(null);
     setDeletingSesi(sesi);
   };

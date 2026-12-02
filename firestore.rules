@@ -407,5 +407,151 @@ service cloud.firestore {
         allow update, delete: if false;
       }
     }
+
+    // ============================================================
+    // 6. Izin (FR-24, FR-28, FR-53, SRS-25, SRS-28, SRS-67)
+    // ============================================================
+
+    match /izin/{izinId} {
+      allow read: if isSignedIn() && (
+        resource.data.praktikanId == request.auth.uid
+        || isAslab()
+        || isLabAsprak(resource.data.labId)
+      );
+
+      allow create: if isPraktikan()
+        && request.auth.uid == request.resource.data.praktikanId
+        && izinId == request.resource.data.sesiId + '_' + request.auth.uid
+        && request.resource.data.labId == sesiDoc(request.resource.data.sesiId).labId
+        && request.resource.data.kelasId == sesiDoc(request.resource.data.sesiId).kelasId
+        && sesiDoc(request.resource.data.sesiId).status != 'DITUTUP'
+        && !exists(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)/presensi/$(request.auth.uid))
+        && isKelasPraktikan(sesiDoc(request.resource.data.sesiId).kelasId)
+        && request.resource.data.keys().hasOnly([
+          'sesiId', 'kelasId', 'labId', 'praktikanId', 'praktikanNama',
+          'praktikanNim', 'asprakId', 'asprakNama', 'asistenId', 'sesiLabel',
+          'alasan', 'kategoriAI', 'skorAI', 'statusAI', 'status', 'diajukanPada'
+        ])
+        && request.resource.data.sesiId is string
+        && request.resource.data.sesiLabel is string
+        && request.resource.data.praktikanNama is string
+        && request.resource.data.praktikanNim is string
+        && request.resource.data.alasan is string
+        && request.resource.data.alasan.size() >= 10
+        && request.resource.data.alasan.size() <= 300
+        && request.resource.data.status == 'menunggu'
+        && request.resource.data.statusAI in ['berhasil', 'gagal']
+        && (request.resource.data.get('kategoriAI', null) == null
+            || request.resource.data.kategoriAI is string)
+        && (request.resource.data.get('skorAI', null) == null
+            || request.resource.data.skorAI is number)
+        && request.resource.data.diajukanPada == request.time;
+
+      allow update: if isKelasAsprak(resource.data.kelasId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'catatanAsisten', 'diputuskanOleh', 'diputuskanPada'
+        ])
+        && request.resource.data.status in ['diterima', 'ditolak']
+        && request.resource.data.diputuskanOleh == request.auth.uid
+        && request.resource.data.diputuskanPada == request.time
+        // Proteksi silang: izin diterima ditolak bila sudah presensi.
+        && (
+          request.resource.data.status != 'diterima'
+          || !exists(/databases/$(database)/documents/sesi/$(resource.data.sesiId)/presensi/$(resource.data.praktikanId))
+        );
+
+      // Riwayat izin tidak boleh dihapus klien.
+      allow delete: if false;
+    }
+
+    // ============================================================
+    // 7. Tagihan denda (FR-54, FR-55, SRS-65)
+    // ============================================================
+
+    match /tagihan/{tagihanId} {
+      allow read: if isSignedIn() && (
+        resource.data.praktikanId == request.auth.uid
+        || isAslab()
+        || isLabAsprak(resource.data.labId)
+      );
+
+      // Dibuat praktikan dalam batch atomik bersama presensi.
+      allow create: if isPraktikan()
+        && request.auth.uid == request.resource.data.praktikanId
+        && request.resource.data.presensiId == request.auth.uid
+        && tagihanId == request.resource.data.sesiId + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'sesiId', 'presensiId', 'labId', 'mataKuliah', 'sesiLabel',
+          'praktikanId', 'praktikanNama', 'praktikanNim', 'nominal',
+          'menitTerlambat', 'status', 'orderIdTerakhir', 'tanggalTagihan',
+          'dibayarPada', 'dibuatPada'
+        ])
+        && request.resource.data.sesiId is string
+        && request.resource.data.labId is string
+        && request.resource.data.labId == sesiDoc(request.resource.data.sesiId).labId
+        && request.resource.data.status == 'belum_bayar'
+        // Hanya boleh dibuat bila presensi di batch yang sama terlambat.
+        && getAfter(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)/presensi/$(request.auth.uid)).data.terlambat == true
+        && request.resource.data.menitTerlambat
+             == getAfter(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)/presensi/$(request.auth.uid)).data.menitTerlambat
+        // Nominal wajib sama dengan kebijakan lab, bukan input klien.
+        && request.resource.data.nominal == labDoc(request.resource.data.labId).nominalDenda
+        && request.resource.data.nominal is number
+        && request.resource.data.nominal >= 0
+        && request.resource.data.menitTerlambat is number
+        && request.resource.data.menitTerlambat >= 0
+        && request.resource.data.orderIdTerakhir == null
+        && request.resource.data.dibayarPada == null
+        && request.resource.data.dibuatPada == request.time;
+
+      // Status pending/lunas/gagal hanya lewat backend Admin SDK.
+      allow update, delete: if false;
+    }
+
+    // ============================================================
+    // 8. Pembayaran (FR-45, FR-55, FR-56, SRS-69, SRS-71)
+    // Ditulis eksklusif backend Admin SDK (melewati rules).
+    // ============================================================
+
+    match /pembayaran/{orderId} {
+      allow read: if isSignedIn() && (
+        resource.data.praktikanId == request.auth.uid
+        || isAslab()
+      );
+
+      allow write: if false;
+    }
+
+    // ============================================================
+    // 9. Notifikasi (FR-40, FR-54, FR-57, SRS-44, SRS-72)
+    // ============================================================
+
+    match /notifikasi/{notifId} {
+      allow read: if isSignedIn() && resource.data.targetUid == request.auth.uid;
+
+      allow create: if isNotifPayloadValid(request.resource.data) && (
+        // Asprak: buka sesi, ubah jadwal, putusan izin.
+        (
+          isAsprak()
+          && request.resource.data.tipe
+               in ['SESI_DIBUKA', 'JADWAL_DIUBAH', 'IZIN_DIPUTUSKAN']
+        )
+        ||
+        // Praktikan: hanya tagihan denda miliknya sendiri, ditulis dalam
+        // batch yang sama dengan tagihan + presensi.
+        (
+          isPraktikan()
+          && request.resource.data.tipe == 'TAGIHAN_DENDA_BARU'
+          && request.resource.data.targetUid == request.auth.uid
+          && request.resource.data.tagihanId
+               == request.resource.data.sesiId + '_' + request.auth.uid
+          && getAfter(/databases/$(database)/documents/tagihan/$(request.resource.data.tagihanId)).data.praktikanId
+               == request.auth.uid
+        )
+      );
+
+      // PEMBAYARAN_BERHASIL / PEMBAYARAN_GAGAL ditulis backend Admin SDK.
+      allow update, delete: if false;
+    }
   }
 }

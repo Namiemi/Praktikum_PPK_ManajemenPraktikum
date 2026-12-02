@@ -16,6 +16,7 @@ import {
   serverTimestamp,
   Timestamp,
   updateDoc,
+  writeBatch,
 } from '@react-native-firebase/firestore';
 
 import { db } from '@/lib/firebase';
@@ -24,6 +25,7 @@ import {
   Laboratorium,
   LaboratoriumInput,
   NOMINAL_DENDA_DEFAULT,
+  User,
 } from '@/types';
 
 /**
@@ -162,17 +164,12 @@ function validasiKebijakan(input: LaboratoriumInput): void {
   }
 }
 
-/**
- * Menambahkan data laboratorium baru (Aslab shared admin).
- * @returns ID dokumen laboratorium yang dibuat
- */
-export async function tambahLaboratorium(
+function payloadBuatLaboratorium(
   input: LaboratoriumInput,
   aslab: { id: string; nama?: string }
-): Promise<string> {
+): Record<string, unknown> {
   validasiKebijakan(input);
-
-  const docRef = await addDoc(collection(db, 'laboratorium'), {
+  return {
     nama: input.nama.trim(),
     mataKuliah: input.mataKuliah?.trim() ?? '',
     lokasi: input.lokasi.trim(),
@@ -189,8 +186,178 @@ export async function tambahLaboratorium(
     dibuatOleh: aslab.id,
     dibuatPada: serverTimestamp(),
     diperbaruiPada: serverTimestamp(),
-  });
+  };
+}
+
+/**
+ * Menambahkan data laboratorium baru (Aslab shared admin).
+ * @returns ID dokumen laboratorium yang dibuat
+ */
+export async function tambahLaboratorium(
+  input: LaboratoriumInput,
+  aslab: { id: string; nama?: string }
+): Promise<string> {
+  const docRef = await addDoc(
+    collection(db, 'laboratorium'),
+    payloadBuatLaboratorium(input, aslab)
+  );
   return docRef.id;
+}
+
+/** Batas operasi Firestore writeBatch (500), disisakan margin aman. */
+const BATAS_BATCH_FIRESTORE = 450;
+/** Batas array `asprakIds`/`praktikanIds`/`labIds` di firestore.rules. */
+const BATAS_ANGGOTA_LAB = 100;
+
+/**
+ * Menyimpan banyak laboratorium sekaligus dalam batch atomik (FR-48).
+ */
+export async function tambahBulkLaboratorium(
+  items: readonly LaboratoriumInput[],
+  aslab: { id: string; nama?: string }
+): Promise<number> {
+  if (items.length === 0) return 0;
+
+  for (let i = 0; i < items.length; i += BATAS_BATCH_FIRESTORE) {
+    const chunk = items.slice(i, i + BATAS_BATCH_FIRESTORE);
+    const batch = writeBatch(db);
+    chunk.forEach((item) => {
+      batch.set(
+        doc(collection(db, 'laboratorium')),
+        payloadBuatLaboratorium(item, aslab)
+      );
+    });
+    await batch.commit();
+  }
+
+  return items.length;
+}
+
+function gabungIdUnik(awal: readonly string[] = [], tambah: readonly string[]): string[] {
+  return Array.from(new Set([...awal, ...tambah]));
+}
+
+/**
+ * Menambahkan satu atau banyak anggota (praktikan/asprak) ke laboratorium dan
+ * menyinkronkan `users/{uid}.labIds` dalam satu `writeBatch` (FR-48, FR-50).
+ */
+export async function tambahAnggotaLaboratoriumBatch(params: {
+  lab: Laboratorium;
+  field: 'praktikanIds' | 'asprakIds';
+  usersToAdd: readonly User[];
+}): Promise<number> {
+  const { lab, field, usersToAdd } = params;
+  const eksisting = lab[field] ?? [];
+  const kandidatBaru = usersToAdd.filter((u) => !eksisting.includes(u.id));
+  if (kandidatBaru.length === 0) return 0;
+
+  const daftarBaru = gabungIdUnik(
+    eksisting,
+    kandidatBaru.map((u) => u.id)
+  );
+  if (daftarBaru.length > BATAS_ANGGOTA_LAB) {
+    throw new Error(
+      `Jumlah anggota ${field === 'praktikanIds' ? 'praktikan' : 'asprak'} melebihi batas ${BATAS_ANGGOTA_LAB} orang per laboratorium.`
+    );
+  }
+
+  for (const user of kandidatBaru) {
+    const labIdsBaru = gabungIdUnik(user.labIds, [lab.id]);
+    if (labIdsBaru.length > BATAS_ANGGOTA_LAB) {
+      throw new Error(
+        `Pengguna ${user.nama} sudah mencapai batas ${BATAS_ANGGOTA_LAB} laboratorium.`
+      );
+    }
+  }
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'laboratorium', lab.id), {
+    [field]: daftarBaru,
+    diperbaruiPada: serverTimestamp(),
+  });
+  kandidatBaru.forEach((user) => {
+    batch.update(doc(db, 'users', user.id), {
+      labIds: gabungIdUnik(user.labIds, [lab.id]),
+    });
+  });
+
+  await batch.commit();
+  return kandidatBaru.length;
+}
+
+/**
+ * Memindahkan praktikan/asprak dari `labAsal` ke `labTujuan` secara atomik
+ * (menyinkronkan kedua dokumen lab dan `users/{uid}.labIds`) tanpa memindahkan jadwal (FR-50).
+ */
+export async function pindahAnggotaLaboratoriumBatch(params: {
+  labAsal: Laboratorium;
+  labTujuan: Laboratorium;
+  field: 'praktikanIds' | 'asprakIds';
+  user: User;
+}): Promise<void> {
+  const { labAsal, labTujuan, field, user } = params;
+  if (labAsal.id === labTujuan.id) {
+    throw new Error('Laboratorium tujuan harus berbeda dari laboratorium asal.');
+  }
+
+  const asalIds = (labAsal[field] ?? []).filter((id) => id !== user.id);
+  const tujuanEksisting = labTujuan[field] ?? [];
+  if (tujuanEksisting.includes(user.id)) {
+    throw new Error(`${user.nama} sudah terdaftar di ${labTujuan.nama}.`);
+  }
+
+  const tujuanIds = gabungIdUnik(tujuanEksisting, [user.id]);
+  if (tujuanIds.length > BATAS_ANGGOTA_LAB) {
+    throw new Error(
+      `${labTujuan.nama} sudah mencapai batas maksimal ${BATAS_ANGGOTA_LAB} anggota.`
+    );
+  }
+
+  const labIdsBaru = gabungIdUnik(
+    (user.labIds ?? []).filter((id) => id !== labAsal.id),
+    [labTujuan.id]
+  );
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'laboratorium', labAsal.id), {
+    [field]: asalIds,
+    diperbaruiPada: serverTimestamp(),
+  });
+  batch.update(doc(db, 'laboratorium', labTujuan.id), {
+    [field]: tujuanIds,
+    diperbaruiPada: serverTimestamp(),
+  });
+  batch.update(doc(db, 'users', user.id), {
+    labIds: labIdsBaru,
+  });
+
+  await batch.commit();
+}
+
+/**
+ * Menghapus laboratorium sekaligus membersihkan `labIds` seluruh anggotanya (FR-47).
+ */
+export async function hapusLaboratoriumBesertaAnggota(
+  lab: Laboratorium,
+  semuaUser: readonly User[]
+): Promise<void> {
+  const anggotaTerkait = semuaUser.filter((u) =>
+    (u.labIds ?? []).includes(lab.id)
+  );
+
+  if (anggotaTerkait.length === 0) {
+    await hapusLaboratorium(lab.id);
+    return;
+  }
+
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'laboratorium', lab.id));
+  anggotaTerkait.forEach((user) => {
+    batch.update(doc(db, 'users', user.id), {
+      labIds: (user.labIds ?? []).filter((id) => id !== lab.id),
+    });
+  });
+  await batch.commit();
 }
 
 /**

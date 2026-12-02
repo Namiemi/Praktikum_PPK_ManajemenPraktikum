@@ -62,24 +62,23 @@ function RouteGuard({ children }: { children: React.ReactNode }) {
         router.replace('/(auth)/login');
       }
     } else {
-      // Peran non-praktikan (aslab/asprak) sementara memakai modul `/asisten`.
+      const peranAslab = currentUser.peran === 'aslab';
       const peranPraktikan = currentUser.peran === 'praktikan';
-      const tujuanNonPraktikan = '/asisten/jadwal' as const;
+      const tujuan = peranAslab
+        ? ('/aslab/dashboard' as const)
+        : peranPraktikan
+          ? ('/praktikan/jadwal' as const)
+          : ('/asisten/jadwal' as const);
 
       // Sudah login: jika berada di halaman login/register atau root, arahkan ke dashboard peran
       if (inAuthGroup || !segments[0]) {
-        if (peranPraktikan) {
-          router.replace('/praktikan/jadwal');
-        } else {
-          // TODO FR-47/FR-52: arahkan aslab/asprak ke dashboard masing-masing.
-          router.replace(tujuanNonPraktikan);
-        }
-      } else if (segments[0] === 'asisten' && peranPraktikan) {
-        // Praktikan mencoba akses halaman asisten
-        router.replace('/praktikan/jadwal');
+        router.replace(tujuan);
+      } else if (segments[0] === 'aslab' && !peranAslab) {
+        router.replace(tujuan);
+      } else if (segments[0] === 'asisten' && (peranPraktikan || peranAslab)) {
+        router.replace(tujuan);
       } else if (segments[0] === 'praktikan' && !peranPraktikan) {
-        // Aslab/Asprak mencoba akses halaman praktikan
-        router.replace(tujuanNonPraktikan);
+        router.replace(tujuan);
       }
     }
   }, [currentUser, initializing, segments, router]);
@@ -116,6 +115,7 @@ function RootContent() {
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+          <Stack.Screen name="aslab" options={{ headerShown: false }} />
           <Stack.Screen name="asisten" options={{ headerShown: false }} />
           <Stack.Screen name="praktikan" options={{ headerShown: false }} />
           <Stack.Screen

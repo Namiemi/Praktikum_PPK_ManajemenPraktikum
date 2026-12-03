@@ -267,6 +267,7 @@ function AslabLabFormContent({
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
+                style={styles.chipScroll}
                 contentContainerStyle={styles.chipRow}
               >
                 {daftarMataKuliah.map((mk) => {
@@ -646,9 +647,14 @@ const styles = StyleSheet.create({
   fieldGroup: {
     marginBottom: 14,
   },
-  chipRow: {
-    gap: 6,
+  chipScroll: {
+    flexGrow: 0,
     marginTop: 8,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   chip: {
     paddingHorizontal: 10,

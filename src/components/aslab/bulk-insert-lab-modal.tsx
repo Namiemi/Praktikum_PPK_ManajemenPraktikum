@@ -231,6 +231,7 @@ function BulkInsertLabContent({
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              style={styles.chipScroll}
               contentContainerStyle={styles.chipRow}
             >
               {daftarMataKuliah.map((mk) => {
@@ -474,9 +475,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#1C281C',
   },
-  chipRow: {
-    gap: 6,
+  chipScroll: {
+    flexGrow: 0,
     marginTop: 8,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   chip: {
     paddingHorizontal: 10,

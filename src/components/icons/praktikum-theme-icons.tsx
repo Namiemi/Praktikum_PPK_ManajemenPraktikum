@@ -1,6 +1,26 @@
 import { Image } from 'expo-image';
 import React from 'react';
 import { ColorValue, View } from 'react-native';
+import { SvgXml } from 'react-native-svg';
+
+import {
+  arrowLeftXml,
+  calendarXml,
+  checkXml,
+  clipboardListXml,
+  clockXml,
+  eyeXml,
+  eyeOffXml,
+  fileTextXml,
+  mapPinXml,
+  pencilXml,
+  plusXml,
+  searchXml,
+  trashXml,
+  userXml,
+  usersXml,
+  wifiOffXml,
+} from './line-icon-xml';
 
 export interface ThemeIconProps {
   size?: number;
@@ -17,35 +37,21 @@ function resolveTintColor(
   return fallback;
 }
 
-const arrowLeftAsset = require('../../../assets/icons/arrow-left.svg');
-const mapPinAsset = require('../../../assets/icons/map-pin.svg');
-const clockAsset = require('../../../assets/icons/clock.svg');
-const calendarAsset = require('../../../assets/icons/calendar.svg');
-const checkAsset = require('../../../assets/icons/check.svg');
-const userAsset = require('../../../assets/icons/user.svg');
-const clipboardListAsset = require('../../../assets/icons/clipboard-list.svg');
-const usersAsset = require('../../../assets/icons/users.svg');
-const plusAsset = require('../../../assets/icons/plus.svg');
-const pencilAsset = require('../../../assets/icons/pencil.svg');
-const trashAsset = require('../../../assets/icons/trash.svg');
-const searchAsset = require('../../../assets/icons/search.svg');
-const fileTextAsset = require('../../../assets/icons/file-text.svg');
-const eyeAsset = require('../../../assets/icons/eye.svg');
-const eyeOffAsset = require('../../../assets/icons/eye-off.svg');
-const wifiOffAsset = require('../../../assets/icons/wifi-off.svg');
 const cardCornerAsset = require('../../../assets/illustrations/card-corner-leaves.svg');
 const emptyScheduleAsset = require('../../../assets/illustrations/empty-schedule-calendar.svg');
 const emptyAttendanceAsset = require('../../../assets/illustrations/empty-attendance-leaf.svg');
 const waveTopAsset = require('../../../assets/illustrations/pilih-peran-wave-top.svg');
 const waveBottomAsset = require('../../../assets/illustrations/pilih-peran-wave-bottom.svg');
 
+// Ikon garis dirender sebagai vektor oleh react-native-svg, bukan lewat dekoder
+// gambar expo-image, agar tidak ada ikon yang kosong saat dirender di Android.
 function TintedSvgIcon({
-  source,
+  xml,
   size,
   color,
   fallbackColor,
 }: {
-  source: number;
+  xml: string;
   size: number;
   color?: ColorValue | string | null;
   fallbackColor: string;
@@ -63,15 +69,7 @@ function TintedSvgIcon({
         justifyContent: 'center',
       }}
     >
-      <Image
-        source={source}
-        style={{ width: size, height: size }}
-        tintColor={resolvedColor}
-        cachePolicy="memory-disk"
-        allowDownscaling={false}
-        transition={0}
-        contentFit="contain"
-      />
+      <SvgXml xml={xml} width={size} height={size} color={resolvedColor} />
     </View>
   );
 }
@@ -80,112 +78,112 @@ function TintedSvgIcon({
  * 1. Arrow Left Back Icon
  */
 export function ArrowLeftIcon({ size = 24, color = '#1C281C' }: ThemeIconProps) {
-  return <TintedSvgIcon source={arrowLeftAsset} size={size} color={color} fallbackColor="#1C281C" />;
+  return <TintedSvgIcon xml={arrowLeftXml} size={size} color={color} fallbackColor="#1C281C" />;
 }
 
 /**
  * 2. Map Pin Location Icon
  */
 export function MapPinIcon({ size = 16, color = '#6E7A68' }: ThemeIconProps) {
-  return <TintedSvgIcon source={mapPinAsset} size={size} color={color} fallbackColor="#6E7A68" />;
+  return <TintedSvgIcon xml={mapPinXml} size={size} color={color} fallbackColor="#6E7A68" />;
 }
 
 /**
  * 3. Clock Time Icon
  */
 export function ClockIcon({ size = 16, color = '#6E7A68' }: ThemeIconProps) {
-  return <TintedSvgIcon source={clockAsset} size={size} color={color} fallbackColor="#6E7A68" />;
+  return <TintedSvgIcon xml={clockXml} size={size} color={color} fallbackColor="#6E7A68" />;
 }
 
 /**
  * 4. Calendar Icon
  */
 export function CalendarIcon({ size = 16, color = '#6E7A68' }: ThemeIconProps) {
-  return <TintedSvgIcon source={calendarAsset} size={size} color={color} fallbackColor="#6E7A68" />;
+  return <TintedSvgIcon xml={calendarXml} size={size} color={color} fallbackColor="#6E7A68" />;
 }
 
 /**
  * 5. Checkmark Icon
  */
 export function CheckIcon({ size = 16, color = '#2E4028' }: ThemeIconProps) {
-  return <TintedSvgIcon source={checkAsset} size={size} color={color} fallbackColor="#2E4028" />;
+  return <TintedSvgIcon xml={checkXml} size={size} color={color} fallbackColor="#2E4028" />;
 }
 
 /**
  * 5b. User / Profile Icon
  */
 export function UserIcon({ size = 20, color = '#FDFBF7' }: ThemeIconProps) {
-  return <TintedSvgIcon source={userAsset} size={size} color={color} fallbackColor="#FDFBF7" />;
+  return <TintedSvgIcon xml={userXml} size={size} color={color} fallbackColor="#FDFBF7" />;
 }
 
 /**
  * 5c. Clipboard List / History Icon
  */
 export function ClipboardListIcon({ size = 20, color = '#FDFBF7' }: ThemeIconProps) {
-  return <TintedSvgIcon source={clipboardListAsset} size={size} color={color} fallbackColor="#FDFBF7" />;
+  return <TintedSvgIcon xml={clipboardListXml} size={size} color={color} fallbackColor="#FDFBF7" />;
 }
 
 /**
  * 5d. Users / Class Group Icon
  */
 export function UsersIcon({ size = 20, color = '#3E543E' }: ThemeIconProps) {
-  return <TintedSvgIcon source={usersAsset} size={size} color={color} fallbackColor="#3E543E" />;
+  return <TintedSvgIcon xml={usersXml} size={size} color={color} fallbackColor="#3E543E" />;
 }
 
 /**
  * 5e. Plus Icon
  */
 export function PlusIcon({ size = 16, color = '#FFFFFF' }: ThemeIconProps) {
-  return <TintedSvgIcon source={plusAsset} size={size} color={color} fallbackColor="#FFFFFF" />;
+  return <TintedSvgIcon xml={plusXml} size={size} color={color} fallbackColor="#FFFFFF" />;
 }
 
 /**
  * 5f. Pencil / Edit Icon
  */
 export function PencilIcon({ size = 14, color = '#3E543E' }: ThemeIconProps) {
-  return <TintedSvgIcon source={pencilAsset} size={size} color={color} fallbackColor="#3E543E" />;
+  return <TintedSvgIcon xml={pencilXml} size={size} color={color} fallbackColor="#3E543E" />;
 }
 
 /**
  * 5g. Trash / Delete Icon
  */
 export function TrashIcon({ size = 14, color = '#9E3B2B' }: ThemeIconProps) {
-  return <TintedSvgIcon source={trashAsset} size={size} color={color} fallbackColor="#9E3B2B" />;
+  return <TintedSvgIcon xml={trashXml} size={size} color={color} fallbackColor="#9E3B2B" />;
 }
 
 /**
  * 5h. Search Icon
  */
 export function SearchIcon({ size = 16, color = '#8C9786' }: ThemeIconProps) {
-  return <TintedSvgIcon source={searchAsset} size={size} color={color} fallbackColor="#8C9786" />;
+  return <TintedSvgIcon xml={searchXml} size={size} color={color} fallbackColor="#8C9786" />;
 }
 
 /**
  * 5i. File Text / Izin Icon
  */
 export function FileTextIcon({ size = 20, color = '#FDFBF7' }: ThemeIconProps) {
-  return <TintedSvgIcon source={fileTextAsset} size={size} color={color} fallbackColor="#FDFBF7" />;
+  return <TintedSvgIcon xml={fileTextXml} size={size} color={color} fallbackColor="#FDFBF7" />;
 }
 
 /**
  * 5j. Eye / Show Password Icon
  */
 export function EyeIcon({ size = 18, color = '#5A6B5A' }: ThemeIconProps) {
-  return <TintedSvgIcon source={eyeAsset} size={size} color={color} fallbackColor="#5A6B5A" />;
+  return <TintedSvgIcon xml={eyeXml} size={size} color={color} fallbackColor="#5A6B5A" />;
 }
 
 /**
  * 5k. Eye Off / Hide Password Icon
  */
 export function EyeOffIcon({ size = 18, color = '#5A6B5A' }: ThemeIconProps) {
-  return <TintedSvgIcon source={eyeOffAsset} size={size} color={color} fallbackColor="#5A6B5A" />;
+  return <TintedSvgIcon xml={eyeOffXml} size={size} color={color} fallbackColor="#5A6B5A" />;
 }
 
 /**
  * 5l. Wifi Off / Offline Banner Icon
  */
 export function WifiOffIcon({ size = 14, color = '#FFFFFF' }: ThemeIconProps) {
-  return <TintedSvgIcon source={wifiOffAsset} size={size} color={color} fallbackColor="#FFFFFF" />;
+  return <TintedSvgIcon xml={wifiOffXml} size={size} color={color} fallbackColor="#FFFFFF" />;
 }
 
 /**

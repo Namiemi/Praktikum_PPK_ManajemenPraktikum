@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Keyboard,
@@ -12,19 +12,19 @@ import {
   Text,
   TextInput,
   View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   DatePickerModal,
   TimePickerModal,
-} from '@/components/date-time-picker-modal';
+} from "@/components/date-time-picker-modal";
 import {
   CalendarIcon,
   ClockIcon,
-} from '@/components/icons/praktikum-theme-icons';
-import { Kelas, Laboratorium, SesiInput, SesiPraktikum } from '@/types';
-import { formatDateIndo } from '@/utils';
+} from "@/components/icons/praktikum-theme-icons";
+import { Kelas, Laboratorium, SesiInput, SesiPraktikum } from "@/types";
+import { formatDateIndo } from "@/utils";
 import {
   hitungDurasiMenit,
   hitungPertemuanBerikutnya,
@@ -34,14 +34,14 @@ import {
   validateJam,
   validateRequired,
   validateTanggal,
-} from '@/utils/validation';
+} from "@/utils/validation";
 
 /** Menambahkan sejumlah menit ke jam HH:MM; `null` bila melewati hari yang sama. */
 function tambahMenit(jam: string, menit: number): string | null {
-  const [h, m] = jam.split(':').map(Number);
+  const [h, m] = jam.split(":").map(Number);
   const total = h * 60 + m + menit;
   if (total >= 24 * 60) return null;
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
 export interface SesiFormModalProps {
@@ -66,7 +66,7 @@ interface SesiErrors {
   jamSelesai?: string | null;
 }
 
-type SesiFieldScrollKey = 'topik' | 'catatan';
+type SesiFieldScrollKey = "topik" | "catatan";
 
 function SesiFormContent({
   editingSesi,
@@ -77,7 +77,7 @@ function SesiFormContent({
   errorMessage,
   onSubmit,
   onClose,
-}: Omit<SesiFormModalProps, 'visible'>) {
+}: Omit<SesiFormModalProps, "visible">) {
   const insets = useSafeAreaInsets();
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const scrollViewportHeightRef = useRef<number>(360);
@@ -96,29 +96,29 @@ function SesiFormContent({
     laboratoriumList.find(
       (l) =>
         l.nama.trim().toLowerCase() ===
-        (editingSesi?.ruang ?? '').trim().toLowerCase()
+        (editingSesi?.ruang ?? "").trim().toLowerCase(),
     );
 
-  const [kelasId, setKelasId] = useState(editingSesi?.kelasId ?? '');
-  const [kelasNama, setKelasNama] = useState(editingSesi?.kelas ?? '');
-  const [mataKuliah, setMataKuliah] = useState(editingSesi?.mataKuliah ?? '');
-  const [labId, setLabId] = useState(initialLab?.id ?? '');
+  const [kelasId, setKelasId] = useState(editingSesi?.kelasId ?? "");
+  const [kelasNama, setKelasNama] = useState(editingSesi?.kelas ?? "");
+  const [mataKuliah, setMataKuliah] = useState(editingSesi?.mataKuliah ?? "");
+  const [labId, setLabId] = useState(initialLab?.id ?? "");
   const [ruang, setRuang] = useState(
-    initialLab?.nama ?? editingSesi?.ruang ?? ''
+    initialLab?.nama ?? editingSesi?.ruang ?? "",
   );
-  const [topik, setTopik] = useState(editingSesi?.topik ?? '');
-  const [tanggal, setTanggal] = useState(editingSesi?.tanggal ?? '');
-  const [jamMulai, setJamMulai] = useState(editingSesi?.jamMulai ?? '');
-  const [jamSelesai, setJamSelesai] = useState(editingSesi?.jamSelesai ?? '');
-  const [catatan, setCatatan] = useState(editingSesi?.catatan ?? '');
+  const [topik, setTopik] = useState(editingSesi?.topik ?? "");
+  const [tanggal, setTanggal] = useState(editingSesi?.tanggal ?? "");
+  const [jamMulai, setJamMulai] = useState(editingSesi?.jamMulai ?? "");
+  const [jamSelesai, setJamSelesai] = useState(editingSesi?.jamSelesai ?? "");
+  const [catatan, setCatatan] = useState(editingSesi?.catatan ?? "");
   const [errors, setErrors] = useState<SesiErrors>({});
   const [activePicker, setActivePicker] = useState<
-    'tanggal' | 'jamMulai' | 'jamSelesai' | null
+    "tanggal" | "jamMulai" | "jamSelesai" | null
   >(null);
 
   const scrollFieldToCenter = (
     key: SesiFieldScrollKey,
-    kbHeightOverride?: number
+    kbHeightOverride?: number,
   ) => {
     const layout = fieldLayoutsRef.current[key];
     if (!layout || !scrollViewRef.current) return;
@@ -128,7 +128,7 @@ function SesiFormContent({
     const viewportHeight = scrollViewportHeightRef.current;
     const visibleScrollHeight = Math.max(
       160,
-      viewportHeight - Math.max(0, kbHeight - 80)
+      viewportHeight - Math.max(0, kbHeight - 80),
     );
     const targetCenterOffset = visibleScrollHeight * 0.42;
     const fieldCenter = layout.y + layout.height / 2;
@@ -149,16 +149,18 @@ function SesiFormContent({
     const handleHide = () => {
       keyboardHeightRef.current = 0;
       setKeyboardHeight(0);
+      setIsInputFocused(false);
+      focusedFieldRef.current = null;
     };
 
     const subs = [
-      Keyboard.addListener('keyboardDidShow', handleShow),
-      Keyboard.addListener('keyboardDidHide', handleHide),
+      Keyboard.addListener("keyboardDidShow", handleShow),
+      Keyboard.addListener("keyboardDidHide", handleHide),
     ];
-    if (Platform.OS === 'ios') {
+    if (Platform.OS === "ios") {
       subs.push(
-        Keyboard.addListener('keyboardWillShow', handleShow),
-        Keyboard.addListener('keyboardWillHide', handleHide)
+        Keyboard.addListener("keyboardWillShow", handleShow),
+        Keyboard.addListener("keyboardWillHide", handleHide),
       );
     }
 
@@ -182,10 +184,7 @@ function SesiFormContent({
     }, 120);
   };
 
-  const recordFieldLayout = (
-    key: SesiFieldScrollKey,
-    e: LayoutChangeEvent
-  ) => {
+  const recordFieldLayout = (key: SesiFieldScrollKey, e: LayoutChangeEvent) => {
     const { y, height } = e.nativeEvent.layout;
     fieldLayoutsRef.current[key] = { y, height };
   };
@@ -215,16 +214,20 @@ function SesiFormContent({
       setLabId(labKelas.id);
       setRuang(labKelas.nama);
     }
-    setErrors((prev) => ({ ...prev, kelas: null, lab: labKelas ? null : prev.lab }));
+    setErrors((prev) => ({
+      ...prev,
+      kelas: null,
+      lab: labKelas ? null : prev.lab,
+    }));
   };
 
   const handlePilihDurasi = (menit: number) => {
-    const mulai = validateJam(jamMulai, 'Jam mulai') ? '08:00' : jamMulai;
+    const mulai = validateJam(jamMulai, "Jam mulai") ? "08:00" : jamMulai;
     const selesai = tambahMenit(mulai, menit);
     if (!selesai) {
       setErrors((prev) => ({
         ...prev,
-        jamSelesai: 'Durasi melewati tengah malam. Pilih jam mulai lebih awal.',
+        jamSelesai: "Durasi melewati tengah malam. Pilih jam mulai lebih awal.",
       }));
       return;
     }
@@ -242,8 +245,8 @@ function SesiFormContent({
   const selectedLab = laboratoriumList.find((l) => l.id === labId) ?? null;
 
   const handleSave = async () => {
-    const errJamMulai = validateJam(jamMulai, 'Jam mulai');
-    const errJamSelesaiFormat = validateJam(jamSelesai, 'Jam selesai');
+    const errJamMulai = validateJam(jamMulai, "Jam mulai");
+    const errJamSelesaiFormat = validateJam(jamSelesai, "Jam selesai");
     const errDurasi =
       !errJamMulai && !errJamSelesaiFormat
         ? validateDurasiSesi(jamMulai, jamSelesai)
@@ -261,9 +264,9 @@ function SesiFormContent({
         : null;
 
     const nextErrors: SesiErrors = {
-      kelas: validateRequired(kelasId, 'Kelas'),
-      lab: validateRequired(labId, 'Laboratorium'),
-      topik: validateRequired(topik, 'Topik'),
+      kelas: validateRequired(kelasId, "Kelas"),
+      lab: validateRequired(labId, "Laboratorium"),
+      topik: validateRequired(topik, "Topik"),
       tanggal: errTanggal,
       jamMulai: errJamMulai ?? errLewat,
       jamSelesai: errJamSelesaiFormat ?? errDurasi,
@@ -289,7 +292,7 @@ function SesiFormContent({
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={styles.backdrop}
     >
       <Pressable style={styles.backdropDismiss} onPress={onClose} />
@@ -301,7 +304,7 @@ function SesiFormContent({
       >
         <View style={styles.dragHandle} />
         <Text style={styles.title}>
-          {editingSesi ? 'Ubah Sesi' : 'Tambah Sesi'}
+          {editingSesi ? "Ubah Sesi" : "Tambah Sesi"}
         </Text>
         <View style={styles.divider} />
 
@@ -315,9 +318,7 @@ function SesiFormContent({
           }}
           contentContainerStyle={[
             styles.formScrollContent,
-            (isInputFocused || keyboardHeight > 0) && {
-              paddingBottom: Math.max(keyboardHeight, 280),
-            },
+            keyboardHeight > 0 && { paddingBottom: keyboardHeight },
           ]}
         >
           {errorMessage ? (
@@ -376,7 +377,8 @@ function SesiFormContent({
             <Text style={styles.label}>Pilih Laboratorium</Text>
             {laboratoriumList.length === 0 ? (
               <Text style={styles.emptyKelasText}>
-                Belum ada laboratorium. Hubungi Aslab untuk menambahkan laboratorium.
+                Belum ada laboratorium. Hubungi Aslab untuk menambahkan
+                laboratorium.
               </Text>
             ) : (
               <ScrollView
@@ -419,7 +421,8 @@ function SesiFormContent({
               </Text>
             ) : editingSesi && editingSesi.ruang ? (
               <Text style={styles.labMetaText}>
-                Ruang sebelumnya &ldquo;{editingSesi.ruang}&rdquo; belum terhubung ke lab aktif. Pilih laboratorium di atas.
+                Ruang sebelumnya &ldquo;{editingSesi.ruang}&rdquo; belum
+                terhubung ke lab aktif. Pilih laboratorium di atas.
               </Text>
             ) : null}
             {errors.lab ? (
@@ -429,21 +432,25 @@ function SesiFormContent({
 
           <View style={styles.fieldGroup}>
             <Text style={styles.label}>Pertemuan (otomatis)</Text>
-            <View style={[styles.input, styles.readOnlyField]}>
-              <Text style={pertemuan ? styles.pickerText : styles.pickerPlaceholder}>
-                {pertemuan ? `Pertemuan ${pertemuan}` : 'Pilih kelas terlebih dahulu'}
-              </Text>
-            </View>
+            <TextInput
+              style={[styles.input, styles.readOnlyField]}
+              value={pertemuan ? `Pertemuan ${pertemuan}` : ""}
+              placeholder="Pilih kelas terlebih dahulu"
+              placeholderTextColor="#8C9786"
+              editable={false}
+              selectTextOnFocus={false}
+              accessibilityLabel="Nomor pertemuan otomatis"
+            />
             <Text style={styles.labMetaText}>
               {editingSesi
-                ? 'Nomor pertemuan tidak berubah saat sesi diubah.'
-                : 'Dihitung dari jumlah sesi pada kelas ini + 1.'}
+                ? "Nomor pertemuan tidak berubah saat sesi diubah."
+                : "Dihitung dari jumlah sesi pada kelas ini + 1."}
             </Text>
           </View>
 
           <View
             style={styles.fieldGroup}
-            onLayout={(e) => recordFieldLayout('topik', e)}
+            onLayout={(e) => recordFieldLayout("topik", e)}
           >
             <Text style={styles.label}>Topik</Text>
             <TextInput
@@ -453,10 +460,10 @@ function SesiFormContent({
               value={topik}
               onChangeText={(text) => {
                 setTopik(text);
-                clearError('topik');
+                clearError("topik");
               }}
-              onFocus={() => handleFieldFocus('topik')}
-              onPressIn={() => handleFieldFocus('topik')}
+              onFocus={() => handleFieldFocus("topik")}
+              onPressIn={() => handleFieldFocus("topik")}
               onBlur={() => setIsInputFocused(false)}
               editable={!submitting}
             />
@@ -474,7 +481,7 @@ function SesiFormContent({
               ]}
               onPress={() => {
                 Keyboard.dismiss();
-                setActivePicker('tanggal');
+                setActivePicker("tanggal");
               }}
               disabled={submitting}
               accessibilityRole="button"
@@ -486,7 +493,7 @@ function SesiFormContent({
               >
                 {tanggal
                   ? `${formatDateIndo(tanggal)} (${tanggal})`
-                  : 'Pilih tanggal'}
+                  : "Pilih tanggal"}
               </Text>
               <CalendarIcon size={16} color="#4A5D4A" />
             </Pressable>
@@ -505,16 +512,18 @@ function SesiFormContent({
                 ]}
                 onPress={() => {
                   Keyboard.dismiss();
-                  setActivePicker('jamMulai');
+                  setActivePicker("jamMulai");
                 }}
                 disabled={submitting}
                 accessibilityRole="button"
                 accessibilityLabel="Pilih Jam Mulai"
               >
                 <Text
-                  style={jamMulai ? styles.pickerText : styles.pickerPlaceholder}
+                  style={
+                    jamMulai ? styles.pickerText : styles.pickerPlaceholder
+                  }
                 >
-                  {jamMulai || 'Pilih jam'}
+                  {jamMulai || "Pilih jam"}
                 </Text>
                 <ClockIcon size={15} color="#4A5D4A" />
               </Pressable>
@@ -532,7 +541,7 @@ function SesiFormContent({
                 ]}
                 onPress={() => {
                   Keyboard.dismiss();
-                  setActivePicker('jamSelesai');
+                  setActivePicker("jamSelesai");
                 }}
                 disabled={submitting}
                 accessibilityRole="button"
@@ -543,7 +552,7 @@ function SesiFormContent({
                     jamSelesai ? styles.pickerText : styles.pickerPlaceholder
                   }
                 >
-                  {jamSelesai || 'Pilih jam'}
+                  {jamSelesai || "Pilih jam"}
                 </Text>
                 <ClockIcon size={15} color="#4A5D4A" />
               </Pressable>
@@ -555,7 +564,10 @@ function SesiFormContent({
 
           <View style={styles.fieldGroup}>
             <Text style={styles.label}>
-              Durasi Cepat{durasiMenit !== null && durasiMenit > 0 ? ` · ${durasiMenit} menit` : ''}
+              Durasi Cepat
+              {durasiMenit !== null && durasiMenit > 0
+                ? ` · ${durasiMenit} menit`
+                : ""}
             </Text>
             <ScrollView
               horizontal
@@ -568,7 +580,10 @@ function SesiFormContent({
                 return (
                   <Pressable
                     key={menit}
-                    style={[styles.chip, isActive ? styles.chipActive : styles.chipInactive]}
+                    style={[
+                      styles.chip,
+                      isActive ? styles.chipActive : styles.chipInactive,
+                    ]}
                     onPress={() => handlePilihDurasi(menit)}
                     disabled={submitting}
                     accessibilityRole="button"
@@ -578,7 +593,9 @@ function SesiFormContent({
                     <Text
                       style={[
                         styles.chipText,
-                        isActive ? styles.chipTextActive : styles.chipTextInactive,
+                        isActive
+                          ? styles.chipTextActive
+                          : styles.chipTextInactive,
                       ]}
                     >
                       {menit} mnt
@@ -588,13 +605,14 @@ function SesiFormContent({
               })}
             </ScrollView>
             <Text style={styles.labMetaText}>
-              Durasi sesi 30–240 menit. Memilih durasi akan mengisi jam selesai otomatis.
+              Durasi sesi 30–240 menit. Memilih durasi akan mengisi jam selesai
+              otomatis.
             </Text>
           </View>
 
           <View
             style={styles.fieldGroup}
-            onLayout={(e) => recordFieldLayout('catatan', e)}
+            onLayout={(e) => recordFieldLayout("catatan", e)}
           >
             <Text style={styles.label}>Catatan (Opsional)</Text>
             <TextInput
@@ -603,8 +621,8 @@ function SesiFormContent({
               placeholderTextColor="#8C9786"
               value={catatan}
               onChangeText={setCatatan}
-              onFocus={() => handleFieldFocus('catatan')}
-              onPressIn={() => handleFieldFocus('catatan')}
+              onFocus={() => handleFieldFocus("catatan")}
+              onPressIn={() => handleFieldFocus("catatan")}
               onBlur={() => setIsInputFocused(false)}
               multiline
               editable={!submitting}
@@ -649,38 +667,38 @@ function SesiFormContent({
       </View>
 
       <DatePickerModal
-        visible={activePicker === 'tanggal'}
+        visible={activePicker === "tanggal"}
         value={tanggal}
         onSelect={(val) => {
           setTanggal(val);
-          clearError('tanggal');
+          clearError("tanggal");
           setActivePicker(null);
         }}
         onClose={() => setActivePicker(null)}
       />
 
       <TimePickerModal
-        visible={activePicker === 'jamMulai'}
+        visible={activePicker === "jamMulai"}
         title="Pilih Jam Mulai"
         value={jamMulai}
         defaultTime="08:00"
         onSelect={(val) => {
           setJamMulai(val);
-          clearError('jamMulai');
-          clearError('jamSelesai');
+          clearError("jamMulai");
+          clearError("jamSelesai");
           setActivePicker(null);
         }}
         onClose={() => setActivePicker(null)}
       />
 
       <TimePickerModal
-        visible={activePicker === 'jamSelesai'}
+        visible={activePicker === "jamSelesai"}
         title="Pilih Jam Selesai"
         value={jamSelesai}
         defaultTime="10:00"
         onSelect={(val) => {
           setJamSelesai(val);
-          clearError('jamSelesai');
+          clearError("jamSelesai");
           setActivePicker(null);
         }}
         onClose={() => setActivePicker(null)}
@@ -702,7 +720,7 @@ export function SesiFormModal(props: SesiFormModalProps) {
     >
       {props.visible ? (
         <SesiFormContent
-          key={props.editingSesi?.id ?? 'new'}
+          key={props.editingSesi?.id ?? "new"}
           editingSesi={props.editingSesi}
           kelasList={props.kelasList}
           laboratoriumList={props.laboratoriumList}
@@ -720,27 +738,26 @@ export function SesiFormModal(props: SesiFormModalProps) {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(28, 40, 28, 0.65)',
-    justifyContent: 'flex-end',
+    backgroundColor: "rgba(28, 40, 28, 0.65)",
+    justifyContent: "flex-end",
   },
   readOnlyField: {
-    justifyContent: 'center',
-    backgroundColor: '#F1EFE8',
+    backgroundColor: "#F1EFE8",
   },
   backdropDismiss: {
     flex: 1,
   },
   sheetContainer: {
-    width: '100%',
+    width: "100%",
     maxWidth: 540,
-    height: '88%',
-    alignSelf: 'center',
-    backgroundColor: '#FAF9F5',
+    height: "88%",
+    alignSelf: "center",
+    backgroundColor: "#FAF9F5",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 22,
     paddingTop: 12,
-    shadowColor: '#000000',
+    shadowColor: "#000000",
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.12,
     shadowRadius: 16,
@@ -750,20 +767,20 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#D1D7C9',
-    alignSelf: 'center',
+    backgroundColor: "#D1D7C9",
+    alignSelf: "center",
     marginBottom: 14,
   },
   title: {
     fontSize: 19,
-    fontWeight: '700',
+    fontWeight: "700",
     lineHeight: 24,
-    color: '#1C281C',
-    textAlign: 'center',
+    color: "#1C281C",
+    textAlign: "center",
   },
   divider: {
     height: 1,
-    backgroundColor: '#EAECE3',
+    backgroundColor: "#EAECE3",
     marginVertical: 14,
   },
   formScroll: {
@@ -773,7 +790,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   errorBanner: {
-    backgroundColor: '#F4DFDA',
+    backgroundColor: "#F4DFDA",
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -781,14 +798,14 @@ const styles = StyleSheet.create({
   },
   errorBannerText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#9E3B2B',
+    fontWeight: "600",
+    color: "#9E3B2B",
   },
   fieldGroup: {
     marginBottom: 14,
   },
   twoColRow: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 12,
   },
   colHalf: {
@@ -796,21 +813,21 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#2E3E2E',
+    fontWeight: "600",
+    color: "#2E3E2E",
     marginBottom: 6,
   },
   emptyKelasText: {
     fontSize: 12,
-    color: '#9E3B2B',
+    color: "#9E3B2B",
   },
   labMetaText: {
     fontSize: 11,
-    color: '#5A6B5A',
+    color: "#5A6B5A",
     marginTop: 5,
   },
   chipRow: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 8,
     paddingVertical: 2,
   },
@@ -820,75 +837,75 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   chipActive: {
-    backgroundColor: '#3E543E',
+    backgroundColor: "#3E543E",
   },
   chipInactive: {
-    backgroundColor: '#F5F2EB',
+    backgroundColor: "#F5F2EB",
     borderWidth: 1,
-    borderColor: '#D5E0D5',
+    borderColor: "#D5E0D5",
   },
   chipText: {
     fontSize: 12,
     lineHeight: 16,
   },
   chipTextActive: {
-    fontWeight: '600',
-    color: '#FFFFFF',
+    fontWeight: "600",
+    color: "#FFFFFF",
   },
   chipTextInactive: {
-    fontWeight: '500',
-    color: '#3E543E',
+    fontWeight: "500",
+    color: "#3E543E",
   },
   input: {
     height: 46,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E6E4DD',
+    borderColor: "#E6E4DD",
     paddingHorizontal: 14,
     fontSize: 14,
-    color: '#1C281C',
-    fontVariant: ['tabular-nums'],
+    color: "#1C281C",
+    fontVariant: ["tabular-nums"],
   },
   pickerField: {
     height: 46,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E6E4DD',
+    borderColor: "#E6E4DD",
     paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     gap: 8,
   },
   pickerText: {
     flex: 1,
     fontSize: 14,
-    color: '#1C281C',
-    fontVariant: ['tabular-nums'],
+    color: "#1C281C",
+    fontVariant: ["tabular-nums"],
   },
   pickerPlaceholder: {
     flex: 1,
     fontSize: 14,
-    color: '#8C9786',
+    color: "#8C9786",
   },
   multilineInput: {
     height: 76,
     paddingTop: 12,
-    textAlignVertical: 'top',
+    textAlignVertical: "top",
   },
   inputError: {
-    borderColor: '#B84A39',
-    backgroundColor: '#FDF4F2',
+    borderColor: "#B84A39",
+    backgroundColor: "#FDF4F2",
   },
   fieldError: {
     fontSize: 12,
-    color: '#9E3B2B',
+    color: "#9E3B2B",
     marginTop: 4,
   },
   buttonRow: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 12,
     marginTop: 8,
   },
@@ -896,24 +913,24 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 13,
     borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   cancelButton: {
-    backgroundColor: '#E5EAD7',
+    backgroundColor: "#E5EAD7",
   },
   cancelButtonText: {
     fontSize: 14,
-    fontWeight: '600',
-    color: '#2D3E2D',
+    fontWeight: "600",
+    color: "#2D3E2D",
   },
   primaryButton: {
-    backgroundColor: '#2D3E2D',
+    backgroundColor: "#2D3E2D",
   },
   primaryButtonText: {
     fontSize: 14,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    fontWeight: "600",
+    color: "#FFFFFF",
   },
   buttonDisabled: {
     opacity: 0.6,

@@ -3,10 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -18,6 +15,7 @@ import {
   PilihPeranWaveBottom,
   PilihPeranWaveTop,
 } from '@/components/icons/praktikum-theme-icons';
+import { KeyboardAwareScroll } from '@/components/keyboard-aware-scroll';
 import { useAuth } from '@/context/auth-context';
 import { validateEmail, validatePassword } from '@/utils/validation';
 
@@ -78,94 +76,89 @@ export default function LoginScreen() {
         <PilihPeranWaveBottom width="100%" height={130} />
       </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboardView}
+      <KeyboardAwareScroll
+        containerStyle={styles.keyboardView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
       >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.header}>
-            <Text style={styles.appTitle}>Manajemen Praktikum</Text>
-            <Text style={styles.title}>Masuk ke Akun</Text>
-            <Text style={styles.subtitle}>
-              Silakan masukkan email dan password untuk melanjutkan ke sesi praktikum.
-            </Text>
+        <View style={styles.header}>
+          <Text style={styles.appTitle}>Manajemen Praktikum</Text>
+          <Text style={styles.title}>Masuk ke Akun</Text>
+          <Text style={styles.subtitle}>
+            Silakan masukkan email dan password untuk melanjutkan ke sesi praktikum.
+          </Text>
+        </View>
+
+        {visibleError ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.generalErrorText}>{visibleError}</Text>
           </View>
+        ) : null}
 
-          {visibleError ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.generalErrorText}>{visibleError}</Text>
-            </View>
-          ) : null}
+        <View style={styles.formCard}>
+          <FormField
+            label="Email"
+            placeholder="nama@ugm.ac.id"
+            value={email}
+            onChangeText={(text) => {
+              setEmail(text);
+              if (emailError) setEmailError(null);
+              clearErrors();
+            }}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            error={emailError}
+            required
+          />
 
-          <View style={styles.formCard}>
-            <FormField
-              label="Email"
-              placeholder="nama@ugm.ac.id"
-              value={email}
-              onChangeText={(text) => {
-                setEmail(text);
-                if (emailError) setEmailError(null);
-                clearErrors();
-              }}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              error={emailError}
-              required
-            />
+          <FormField
+            label="Password"
+            placeholder="Masukkan password"
+            value={password}
+            onChangeText={(text) => {
+              setPassword(text);
+              if (passwordError) setPasswordError(null);
+              clearErrors();
+            }}
+            isPassword
+            error={passwordError}
+            required
+          />
 
-            <FormField
-              label="Password"
-              placeholder="Masukkan password"
-              value={password}
-              onChangeText={(text) => {
-                setPassword(text);
-                if (passwordError) setPasswordError(null);
-                clearErrors();
-              }}
-              isPassword
-              error={passwordError}
-              required
-            />
+          <Pressable
+            style={({ pressed }) => [
+              styles.submitButton,
+              isSubmitting && styles.submitButtonDisabled,
+              pressed && !isSubmitting && styles.submitButtonPressed,
+            ]}
+            onPress={handleLogin}
+            disabled={isSubmitting}
+            accessibilityRole="button"
+            accessibilityLabel="Tombol Masuk"
+          >
+            {isSubmitting ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <Text style={styles.submitButtonText}>Masuk</Text>
+            )}
+          </Pressable>
+        </View>
 
-            <Pressable
-              style={({ pressed }) => [
-                styles.submitButton,
-                isSubmitting && styles.submitButtonDisabled,
-                pressed && !isSubmitting && styles.submitButtonPressed,
-              ]}
-              onPress={handleLogin}
-              disabled={isSubmitting}
-              accessibilityRole="button"
-              accessibilityLabel="Tombol Masuk"
-            >
-              {isSubmitting ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <Text style={styles.submitButtonText}>Masuk</Text>
-              )}
-            </Pressable>
-          </View>
-
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>Belum memiliki akun?</Text>
-            <Pressable
-              onPress={() => {
-                clearErrors();
-                router.push('/(auth)/register');
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Daftar Akun Baru"
-            >
-              <Text style={styles.registerLink}>Daftar Sekarang</Text>
-            </Pressable>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>Belum memiliki akun?</Text>
+          <Pressable
+            onPress={() => {
+              clearErrors();
+              router.push('/(auth)/register');
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Daftar Akun Baru"
+          >
+            <Text style={styles.registerLink}>Daftar Sekarang</Text>
+          </Pressable>
+        </View>
+      </KeyboardAwareScroll>
     </SafeAreaView>
   );
 }

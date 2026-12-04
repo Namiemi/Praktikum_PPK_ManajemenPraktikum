@@ -20,6 +20,7 @@ import { PresensiForm } from '@/components/presensi-form';
 import { StatusBadge } from '@/components/status-badge';
 import { usePraktikum } from '@/context/praktikum-context';
 import { usePosisiPerangkat } from '@/hooks/use-posisi-perangkat';
+import { useSesiDetailListeners } from '@/hooks/use-sesi-detail-listeners';
 import { hitungJarakMeter } from '@/services';
 import { Presensi, StatusSesi } from '@/types';
 import { formatDateIndo, getFormattedTime } from '@/utils';
@@ -56,12 +57,15 @@ export default function PresensiScreen() {
   }, []);
 
   const sesi = getSesiById(sesiId);
+  const { presensiSaya } = useSesiDetailListeners(sesi, currentUser);
   const lab = sesi?.labId
     ? laboratoriumList.find((l) => l.id === sesi.labId)
     : undefined;
-  const sudahHadir = sesi
-    ? getPresensiBySesi(sesi.id).some((p) => p.praktikanId === currentUser?.id)
-    : false;
+  const sudahHadir =
+    Boolean(presensiSaya) ||
+    (sesi
+      ? getPresensiBySesi(sesi.id).some((p) => p.praktikanId === currentUser?.id)
+      : false);
   const izinDiterima = sesi
     ? getIzinBySesi(sesi.id).some(
         (i) => i.praktikanId === currentUser?.id && i.status === 'diterima'

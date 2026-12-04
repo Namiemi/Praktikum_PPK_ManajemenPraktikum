@@ -19,6 +19,7 @@ import {
   ajukanIzin as serviceAjukanIzin,
   bukaSesi as serviceBukaSesi,
   catatPresensi as serviceCatatPresensi,
+  fetchPresensiPraktikanBySesiIds,
   hitungJarakMeter,
   KONFIGURASI_DENDA_DEFAULT,
   putuskanIzin as servicePutuskanIzin,
@@ -27,13 +28,10 @@ import {
   subscribeIzinByKelasIds,
   subscribeIzinPraktikan,
   subscribeKelasByIds,
-  subscribeKode,
   subscribeKonfigurasiDenda,
   subscribeLaboratorium,
   subscribePembayaranByPraktikan,
-  subscribePraktikan,
-  subscribePresensiSaya,
-  subscribePresensiSesi,
+  subscribePresensiPraktikan,
   subscribeSemuaIzin,
   subscribeSemuaKelas,
   subscribeSemuaKelasAnggota,
@@ -71,6 +69,21 @@ const PraktikumContext = createContext<PraktikumContextType | undefined>(
   undefined
 );
 
+const WINDOW_SESI_AKTIF_HARI = 45;
+const LIMIT_KEUANGAN_AWAL = 100;
+
+function hitungBatasTanggalSesiAktif(baseDate: Date = new Date()): string {
+  const awal = new Date(
+    baseDate.getFullYear(),
+    baseDate.getMonth(),
+    baseDate.getDate() - WINDOW_SESI_AKTIF_HARI
+  );
+  const y = awal.getFullYear();
+  const m = String(awal.getMonth() + 1).padStart(2, '0');
+  const d = String(awal.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
@@ -91,22 +104,23 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
   const [rawSesiList, setRawSesiList] = useState<SesiPraktikum[]>([]);
   const [semuaSesiList, setSemuaSesiList] = useState<SesiPraktikum[]>([]);
   const [izinList, setIzinList] = useState<Izin[]>([]);
-  const [praktikanList, setPraktikanList] = useState<User[]>([]);
   const [tagihanList, setTagihanList] = useState<TagihanDenda[]>([]);
   const [pembayaranList, setPembayaranList] = useState<TransaksiPembayaran[]>(
     []
   );
-  const [kodeMap, setKodeMap] = useState<Record<string, string>>({});
-  const [presensiMap, setPresensiMap] = useState<Record<string, Presensi[]>>({});
+  const [presensiList, setPresensiList] = useState<Presensi[]>([]);
+  const [presensiFallbackAktif, setPresensiFallbackAktif] = useState(false);
+
+  const batasTanggalSesiAktif = useMemo(
+    () => hitungBatasTanggalSesiAktif(),
+    []
+  );
 
   const activeUnsubsRef = useRef<(() => void)[]>([]);
-  const sesiListenersRef = useRef<Record<string, () => void>>({});
 
   const cleanupAllListeners = useCallback(() => {
     activeUnsubsRef.current.forEach((unsub) => unsub());
     activeUnsubsRef.current = [];
-    Object.values(sesiListenersRef.current).forEach((unsub) => unsub());
-    sesiListenersRef.current = {};
   }, []);
 
   const clearAllState = useCallback(() => {
@@ -119,11 +133,10 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     setRawSesiList([]);
     setSemuaSesiList([]);
     setIzinList([]);
-    setPraktikanList([]);
     setTagihanList([]);
     setPembayaranList([]);
-    setKodeMap({});
-    setPresensiMap({});
+    setPresensiList([]);
+    setPresensiFallbackAktif(false);
   }, []);
 
   const retry = useCallback(() => {
@@ -149,35 +162,6 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
       setLoading(false);
     };
 
-    const pasangListenerSesi = (
-      list: SesiPraktikum[],
-      includeKode: boolean
-    ) => {
-      list.forEach((sesi) => {
-        if (sesi.status === 'BELUM_DIBUKA') return;
-        const listenerKey = `sesi_${sesi.id}`;
-        if (sesiListenersRef.current[listenerKey]) return;
-
-        const unsubKode =
-          includeKode && sesi.status === 'DIBUKA'
-            ? subscribeKode(sesi.id, (kode) => {
-                if (kode) {
-                  setKodeMap((prev) => ({ ...prev, [sesi.id]: kode }));
-                }
-              })
-            : null;
-
-        const unsubPresensi = subscribePresensiSesi(sesi.id, (items) => {
-          setPresensiMap((prev) => ({ ...prev, [sesi.id]: items }));
-        });
-
-        sesiListenersRef.current[listenerKey] = () => {
-          if (unsubKode) unsubKode();
-          unsubPresensi();
-        };
-      });
-    };
-
     unsubs.push(
       subscribeKonfigurasiDenda(
         (cfg) => setKonfigurasiDenda(cfg),
@@ -190,12 +174,15 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
 
     if (peran === 'aslab') {
       unsubs.push(
-        subscribeSemuaSesi((list) => {
-          setSemuaSesiList(list);
-          setRawSesiList(list);
-          pasangListenerSesi(list, false);
-          setLoading(false);
-        }, handleError)
+        subscribeSemuaSesi(
+          (list) => {
+            setSemuaSesiList(list);
+            setRawSesiList(list);
+            setLoading(false);
+          },
+          handleError,
+          batasTanggalSesiAktif
+        )
       );
       unsubs.push(
         subscribeSemuaKelas((list) => setKelasList(list), handleError)
@@ -206,19 +193,28 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
           handleError
         )
       );
-      unsubs.push(
-        subscribePraktikan((list) => setPraktikanList(list), handleError)
-      );
       unsubs.push(subscribeSemuaIzin((list) => setIzinList(list), handleError));
       unsubs.push(
-        subscribeSemuaTagihan((list) => setTagihanList(list), handleError)
+        subscribeSemuaTagihan(
+          (list) => setTagihanList(list),
+          handleError,
+          LIMIT_KEUANGAN_AWAL
+        )
       );
       unsubs.push(
-        subscribeSemuaPembayaran((list) => setPembayaranList(list), handleError)
+        subscribeSemuaPembayaran(
+          (list) => setPembayaranList(list),
+          handleError,
+          LIMIT_KEUANGAN_AWAL
+        )
       );
     } else {
       unsubs.push(
-        subscribeSemuaSesi((list) => setSemuaSesiList(list), handleError)
+        subscribeSemuaSesi(
+          (list) => setSemuaSesiList(list),
+          handleError,
+          batasTanggalSesiAktif
+        )
       );
       unsubs.push(
         subscribeAnggotaByUser(
@@ -246,6 +242,30 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
       );
 
       if (peran === 'praktikan') {
+        // ponytail: 1 listener collectionGroup menggantikan N listener subcollection per sesi;
+        // otomatis fallback ke one-shot getDoc bila index COLLECTION_GROUP belum aktif di project Firebase.
+        unsubs.push(
+          subscribePresensiPraktikan(
+            uid,
+            (list) => setPresensiList(list),
+            (err) => {
+              const code = (getErrorCode(err) ?? '').toLowerCase();
+              const msg = getErrorMessage(err).toLowerCase();
+              if (
+                code.includes('failed-precondition') ||
+                msg.includes('collection_group') ||
+                msg.includes('requires an index')
+              ) {
+                console.warn(
+                  'Index COLLECTION_GROUP presensi.praktikanId belum aktif (deploy firestore.indexes.json); beralih ke fallback per sesi.'
+                );
+                setPresensiFallbackAktif(true);
+                return;
+              }
+              handleError(err);
+            }
+          )
+        );
         unsubs.push(
           subscribeIzinPraktikan(uid, (list) => setIzinList(list), handleError)
         );
@@ -271,7 +291,7 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       cleanupAllListeners();
     };
-  }, [currentUser, retryTrigger, cleanupAllListeners]);
+  }, [currentUser, retryTrigger, cleanupAllListeners, batasTanggalSesiAktif]);
 
   const myKelasIds = useMemo(() => {
     if (!currentUser || currentUser.peran === 'aslab') return [];
@@ -293,7 +313,6 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
       return;
     }
 
-    const uid = currentUser.id;
     const peran = currentUser.peran;
     const stage2Unsubs: (() => void)[] = [];
 
@@ -306,50 +325,6 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
       return;
     }
 
-    const pasangListenerSesi = (list: SesiPraktikum[]) => {
-      list.forEach((sesi) => {
-        if (sesi.status === 'BELUM_DIBUKA') return;
-        const listenerKey = `sesi_${sesi.id}`;
-        if (sesiListenersRef.current[listenerKey]) return;
-
-        const unsubKode =
-          sesi.status === 'DIBUKA'
-            ? subscribeKode(sesi.id, (kode) => {
-                if (kode) {
-                  setKodeMap((prev) => ({ ...prev, [sesi.id]: kode }));
-                }
-              })
-            : null;
-
-        const unsubPresensi = subscribePresensiSesi(sesi.id, (items) => {
-          setPresensiMap((prev) => ({ ...prev, [sesi.id]: items }));
-        });
-
-        sesiListenersRef.current[listenerKey] = () => {
-          if (unsubKode) unsubKode();
-          unsubPresensi();
-        };
-      });
-    };
-
-    const pasangListenerPresensiSaya = (list: SesiPraktikum[]) => {
-      list.forEach((sesi) => {
-        const listenerKey = `presensi_prak_${sesi.id}`;
-        if (sesiListenersRef.current[listenerKey]) return;
-
-        sesiListenersRef.current[listenerKey] = subscribePresensiSaya(
-          sesi.id,
-          uid,
-          (p) => {
-            setPresensiMap((prev) => ({
-              ...prev,
-              [sesi.id]: p ? [p] : [],
-            }));
-          }
-        );
-      });
-    };
-
     stage2Unsubs.push(
       subscribeKelasByIds(myKelasIds, (list) => setKelasList(list), handleError)
     );
@@ -359,11 +334,6 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
         myKelasIds,
         (list) => {
           setRawSesiList(list);
-          if (peran === 'asprak') {
-            pasangListenerSesi(list);
-          } else {
-            pasangListenerPresensiSaya(list);
-          }
           setLoading(false);
         },
         handleError
@@ -402,6 +372,35 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.id, currentUser?.peran, anggotaLoaded, myKelasIdsKey]);
 
+  // Fallback otomatis bila index COLLECTION_GROUP `presensi.praktikanId` belum aktif di Firestore.
+  useEffect(() => {
+    if (
+      currentUser?.peran !== 'praktikan' ||
+      !presensiFallbackAktif
+    ) {
+      return;
+    }
+
+    const sesiIds = rawSesiList
+      .filter((s) => s.status !== 'BELUM_DIBUKA')
+      .map((s) => s.id);
+
+    if (sesiIds.length === 0) return;
+
+    let cancelled = false;
+    void fetchPresensiPraktikanBySesiIds(sesiIds, currentUser.id)
+      .then((list) => {
+        if (!cancelled) {
+          setPresensiList(list);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.id, currentUser?.peran, presensiFallbackAktif, rawSesiList]);
+
   const sesiList: SesiPraktikum[] = useMemo(() => {
     const hitungPraktikan =
       currentUser && currentUser.peran !== 'praktikan';
@@ -420,15 +419,22 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
 
     return rawSesiList.map((sesi) => ({
       ...sesi,
-      kodePresensi: kodeMap[sesi.id],
       totalPraktikan: hitungPraktikan ? jumlahPerKelas.get(sesi.kelasId) ?? 0 : 0,
     }));
-  }, [rawSesiList, kodeMap, kelasAnggotaList, currentUser]);
+  }, [rawSesiList, kelasAnggotaList, currentUser]);
 
-  const presensiList: Presensi[] = useMemo(
-    () => Object.values(presensiMap).flat(),
-    [presensiMap]
-  );
+  const presensiMap = useMemo(() => {
+    const map: Record<string, Presensi[]> = {};
+    presensiList.forEach((p) => {
+      if (!map[p.sesiId]) {
+        map[p.sesiId] = [];
+      }
+      map[p.sesiId].push(p);
+    });
+    return map;
+  }, [presensiList]);
+
+  const praktikanList = useMemo<User[]>(() => [], []);
 
   const bukaSesi = async (
     sesiId: string
@@ -625,6 +631,13 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
         dalamRadius: true,
       });
 
+      if (presensiFallbackAktif) {
+        setPresensiList((prev) => [
+          dataPresensi,
+          ...prev.filter((p) => p.sesiId !== dataPresensi.sesiId),
+        ]);
+      }
+
       const nominalDenda = konfigurasiDenda.nominalDenda;
       const pesan = dataPresensi.terlambat
         ? `Presensi tercatat pukul ${dataPresensi.waktuPresensi}. Anda terlambat ${dataPresensi.menitTerlambat} menit, denda Rp ${nominalDenda.toLocaleString('id-ID')}.`
@@ -806,6 +819,7 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
         praktikanList,
         tagihanList,
         pembayaranList: pembayaranListTampil,
+        batasTanggalSesiAktif,
         logout,
         bukaSesi,
         tutupSesi,

@@ -15,7 +15,7 @@ import { RekapKehadiranCard } from '@/components/rekap-kehadiran-card';
 import { SesiFormModal } from '@/components/sesi-form';
 import { usePraktikum } from '@/context/praktikum-context';
 import { hapusSesi, ubahSesi } from '@/services';
-import { SesiInput, SesiPraktikum } from '@/types';
+import { Presensi, SesiInput, SesiPraktikum } from '@/types';
 import { getErrorMessage } from '@/utils/errors';
 import {
   kirimNotifJadwalDiubah,
@@ -25,6 +25,7 @@ import { validateWaktuBukaSesi } from '@/utils/validation';
 
 export interface AsistenPanelProps {
   sesi: SesiPraktikum;
+  daftarPresensi?: readonly Presensi[];
 }
 
 type ConfirmActionType = 'buka' | 'tutup' | 'hapus' | null;
@@ -33,7 +34,10 @@ type ConfirmActionType = 'buka' | 'tutup' | 'hapus' | null;
  * Panel Kontrol Asisten pada Halaman Detail Sesi (FR-08, FR-09, FR-21, FR-22, FR-23, FR-32, FR-35, FR-40).
  * Mengelola siklus hidup sesi (BELUM_DIBUKA -> DIBUKA -> DITUTUP), edit/hapus sesi, dan rekap kehadiran.
  */
-export function AsistenPanel({ sesi }: AsistenPanelProps) {
+export function AsistenPanel({
+  sesi,
+  daftarPresensi,
+}: AsistenPanelProps) {
   const {
     bukaSesi,
     tutupSesi,
@@ -59,8 +63,9 @@ export function AsistenPanel({ sesi }: AsistenPanelProps) {
     return () => clearInterval(timer);
   }, [sesi.status]);
 
-  // ponytail: derived state langsung dari context tanpa sinkronisasi useEffect
-  const daftarHadir = [...getPresensiBySesi(sesi.id)].sort((a, b) =>
+  // ponytail: derived state langsung dari context/props tanpa sinkronisasi useEffect
+  const sumberHadir = daftarPresensi ?? getPresensiBySesi(sesi.id);
+  const daftarHadir = [...sumberHadir].sort((a, b) =>
     a.waktuPresensi.localeCompare(b.waktuPresensi)
   );
   const daftarIzinDiterima = getIzinBySesi(sesi.id).filter(

@@ -11,6 +11,7 @@ import { LoadingState } from '@/components/loading-state';
 import { PraktikanPanel } from '@/components/praktikan-panel';
 import { StatusBadge, StatusBadgeProps } from '@/components/status-badge';
 import { usePraktikum } from '@/context/praktikum-context';
+import { useSesiDetailListeners } from '@/hooks/use-sesi-detail-listeners';
 import { StatusSesi } from '@/types';
 import { formatDateIndo } from '@/utils';
 
@@ -28,6 +29,10 @@ export default function DetailSesiScreen() {
   const insets = useSafeAreaInsets();
 
   const sesi = getSesiById(id);
+  const { kodePresensi, daftarPresensi, presensiSaya } = useSesiDetailListeners(
+    sesi,
+    currentUser
+  );
 
   if (loading) {
     return <LoadingState pesan="Memuat detail sesi..." />;
@@ -47,6 +52,7 @@ export default function DetailSesiScreen() {
   }
 
   const isAsisten = currentUser?.peran === 'asprak';
+  const sesiTampil = kodePresensi ? { ...sesi, kodePresensi } : sesi;
 
   return (
     <ScrollView
@@ -109,10 +115,10 @@ export default function DetailSesiScreen() {
             </View>
           )}
 
-          {isAsisten && sesi.status === 'DIBUKA' && sesi.kodePresensi && (
+          {isAsisten && sesi.status === 'DIBUKA' && kodePresensi && (
             <View style={styles.kodeContainer}>
               <Text style={styles.kodeTitle}>Kode Presensi Aktif</Text>
-              <Text style={styles.kodeNumber}>{sesi.kodePresensi}</Text>
+              <Text style={styles.kodeNumber}>{kodePresensi}</Text>
             </View>
           )}
         </View>
@@ -133,9 +139,9 @@ export default function DetailSesiScreen() {
       {/* Panel Bawah Sesuai Peran Aktif */}
       <View style={styles.panelContainer}>
         {isAsisten ? (
-          <AsistenPanel sesi={sesi} />
+          <AsistenPanel sesi={sesiTampil} daftarPresensi={daftarPresensi} />
         ) : currentUser?.peran === 'praktikan' ? (
-          <PraktikanPanel sesi={sesi} />
+          <PraktikanPanel sesi={sesiTampil} presensiSaya={presensiSaya} />
         ) : null}
       </View>
 

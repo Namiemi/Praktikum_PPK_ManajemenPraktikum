@@ -1,38 +1,57 @@
-import { useState } from 'react';
+/**
+ * @file use-aslab-ruangan.ts
+ * @description Hook SoC manajemen ruangan laboratorium fisik (single & bulk) untuk Aslab.
+ */
+
+import { useMemo, useState } from 'react';
 
 import { StatusIzinPerangkat } from '@/components/device-permission-banner';
+import { usePagination } from '@/components/pagination-controls';
 import { usePraktikum } from '@/context/praktikum-context';
 import {
   ambilPosisiSaatIni,
   cekLayananLokasiAktif,
   hapusLaboratorium,
   requestIzinLokasi,
+  tambahBulkLaboratorium,
   tambahLaboratorium,
   ubahLaboratorium,
 } from '@/services';
-import { Laboratorium, LaboratoriumInput } from '@/types';
-import { getErrorMessage } from '@/utils/errors';
+import { KoordinatTitik, Laboratorium, LaboratoriumInput } from '@/types';
+import { getErrorCode, getErrorMessage } from '@/utils/errors';
 
-export interface KoordinatTitik {
-  latitude: number;
-  longitude: number;
+function pesanErrorAksi(err: unknown, fallback: string): string {
+  if (err instanceof Error && !getErrorCode(err)) {
+    return err.message;
+  }
+  return getErrorMessage(err, fallback);
 }
 
-/**
- * Custom hook SoC untuk pengelolaan CRUD lokasi laboratorium asisten (FR-35).
- */
-export function useKelolaLab() {
-  const { currentUser, laboratoriumList, loading, error, retry } =
-    usePraktikum();
+export function useAslabRuangan() {
+  const { laboratoriumList, loading, error, retry } = usePraktikum();
 
+  const [kataKunci, setKataKunci] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editingLab, setEditingLab] = useState<Laboratorium | null>(null);
   const [deletingLab, setDeletingLab] = useState<Laboratorium | null>(null);
+
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [locationStatus, setLocationStatus] =
     useState<StatusIzinPerangkat | null>(null);
   const [locationMessage, setLocationMessage] = useState<string | null>(null);
+
+  const filteredLabs = useMemo(() => {
+    const q = kataKunci.trim().toLowerCase();
+    if (!q) return laboratoriumList;
+    return laboratoriumList.filter(
+      (lab) =>
+        lab.nama.toLowerCase().includes(q) ||
+        lab.lokasi.toLowerCase().includes(q)
+    );
+  }, [laboratoriumList, kataKunci]);
+
+  const pagination = usePagination(filteredLabs);
 
   const handleOpenTambah = () => {
     setActionError(null);
@@ -96,35 +115,39 @@ export function useKelolaLab() {
   };
 
   const handleSimpanLab = async (input: LaboratoriumInput): Promise<boolean> => {
-    if (!currentUser) return false;
     setSubmitting(true);
     setActionError(null);
     try {
       if (editingLab) {
         await ubahLaboratorium(editingLab.id, input);
       } else {
-        await tambahLaboratorium(input, currentUser);
+        await tambahLaboratorium(input);
       }
       setFormOpen(false);
       setEditingLab(null);
       return true;
     } catch (err) {
-      setActionError(
-        getErrorMessage(err, 'Gagal menyimpan data laboratorium.')
-      );
+      setActionError(pesanErrorAksi(err, 'Gagal menyimpan data ruangan.'));
       return false;
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleRequestHapus = (lab: Laboratorium) => {
+  const handleSimpanBulkLab = async (
+    items: readonly LaboratoriumInput[]
+  ): Promise<number> => {
+    setSubmitting(true);
     setActionError(null);
-    setDeletingLab(lab);
-  };
-
-  const handleCancelHapus = () => {
-    setDeletingLab(null);
+    try {
+      return await tambahBulkLaboratorium(items);
+    } catch (err) {
+      const pesan = pesanErrorAksi(err, 'Gagal menyimpan bulk ruangan.');
+      setActionError(pesan);
+      throw new Error(pesan);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleConfirmHapus = async () => {
@@ -135,15 +158,18 @@ export function useKelolaLab() {
       await hapusLaboratorium(deletingLab.id);
       setDeletingLab(null);
     } catch (err) {
-      setActionError(getErrorMessage(err, 'Gagal menghapus laboratorium.'));
+      setActionError(pesanErrorAksi(err, 'Gagal menghapus ruangan.'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return {
-    currentUser,
     laboratoriumList,
+    kataKunci,
+    setKataKunci,
+    filteredLabs,
+    pagination,
     loading,
     error,
     retry,
@@ -160,8 +186,12 @@ export function useKelolaLab() {
     handleClearLocationStatus,
     handleAmbilLokasiSaatIni,
     handleSimpanLab,
-    handleRequestHapus,
-    handleCancelHapus,
+    handleSimpanBulkLab,
+    handleRequestHapus: (lab: Laboratorium) => {
+      setActionError(null);
+      setDeletingLab(lab);
+    },
+    handleCancelHapus: () => setDeletingLab(null),
     handleConfirmHapus,
   };
 }

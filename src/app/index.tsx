@@ -16,10 +16,10 @@ export default function IndexScreen() {
   }
 
   if (currentUser.peran === 'aslab') {
-    return <Redirect href="/aslab/dashboard" />;
+    return <Redirect href="/aslab" />;
   }
 
-  if (currentUser.peran !== 'praktikan') {
+  if (currentUser.peran === 'asprak') {
     return <Redirect href="/asprak/jadwal" />;
   }
 

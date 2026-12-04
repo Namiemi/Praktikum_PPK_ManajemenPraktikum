@@ -65,7 +65,7 @@ function RouteGuard({ children }: { children: React.ReactNode }) {
       const peranAslab = currentUser.peran === 'aslab';
       const peranPraktikan = currentUser.peran === 'praktikan';
       const tujuan = peranAslab
-        ? ('/aslab/dashboard' as const)
+        ? ('/aslab' as const)
         : peranPraktikan
           ? ('/praktikan/jadwal' as const)
           : ('/asprak/jadwal' as const);
@@ -91,7 +91,7 @@ function RouteGuard({ children }: { children: React.ReactNode }) {
 }
 
 function RootContent() {
-  const { initializing } = useAuth();
+  const { currentUser, initializing } = useAuth();
   useNotifikasi();
   useEffect(() => {
     if (!initializing) {
@@ -100,7 +100,7 @@ function RootContent() {
   }, [initializing]);
 
   return (
-    <PraktikumProvider>
+    <PraktikumProvider key={currentUser?.id ?? 'guest'}>
       <StatusBar style="light" />
       <OfflineBanner />
       <RouteGuard>

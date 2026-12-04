@@ -5,7 +5,9 @@
 
 import {
   collection,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   where,
@@ -27,6 +29,9 @@ import {
   asString,
   chunkItems,
   type DocRecord,
+  fetchQueryPage,
+  type FirestoreCursor,
+  type FirestorePage,
   subscribeChunkedQueries,
 } from './firestore-helpers';
 
@@ -131,13 +136,35 @@ export function subscribeTagihanByPraktikan(
 }
 
 /**
- * Berlangganan seluruh tagihan (Aslab shared admin).
+ * Berlangganan tagihan terbaru (Aslab shared admin, dibatasi `limitCount` untuk efisiensi).
  */
 export function subscribeSemuaTagihan(
   callback: (tagihanList: TagihanDenda[]) => void,
-  onError?: (err: unknown) => void
+  onError?: (err: unknown) => void,
+  limitCount = 100
 ): () => void {
-  return subscribeTagihanQuery(query(collection(db, 'tagihan')), callback, onError);
+  const q = query(
+    collection(db, 'tagihan'),
+    orderBy('dibuatPada', 'desc'),
+    limit(Math.max(1, Math.trunc(limitCount)))
+  );
+  return subscribeTagihanQuery(q, callback, onError);
+}
+
+/**
+ * Mengambil halaman riwayat tagihan lebih lama secara on-demand.
+ */
+export async function fetchTagihanPage(params?: {
+  limitCount?: number;
+  cursor?: FirestoreCursor | null;
+}): Promise<FirestorePage<TagihanDenda>> {
+  const limitCount = params?.limitCount ?? 50;
+  const cursor = params?.cursor ?? null;
+  const baseQuery = query(
+    collection(db, 'tagihan'),
+    orderBy('dibuatPada', 'desc')
+  );
+  return fetchQueryPage(baseQuery, limitCount, cursor, mapDocToTagihan);
 }
 
 /**

@@ -361,6 +361,7 @@ export interface PraktikumContextType {
   praktikanList: User[];
   tagihanList: TagihanDenda[];
   pembayaranList: TransaksiPembayaran[];
+  batasTanggalSesiAktif: string;
 
   logout: () => Promise<void>;
   bukaSesi: (sesiId: string) => Promise<ActionResult<SesiPraktikum>>;

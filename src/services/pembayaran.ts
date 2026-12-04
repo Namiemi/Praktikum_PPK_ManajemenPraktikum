@@ -9,7 +9,9 @@
 
 import {
   collection,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   where,
 } from '@react-native-firebase/firestore';
@@ -22,6 +24,9 @@ import {
   asRecord,
   asString,
   type DocRecord,
+  fetchQueryPage,
+  type FirestoreCursor,
+  type FirestorePage,
 } from './firestore-helpers';
 import {
   StatusPembayaran,
@@ -260,15 +265,33 @@ export function subscribePembayaranByPraktikan(
 }
 
 /**
- * Berlangganan seluruh transaksi pembayaran (Aslab, FR-51).
+ * Berlangganan transaksi pembayaran terbaru (Aslab, FR-51, dibatasi `limitCount`).
  */
 export function subscribeSemuaPembayaran(
   callback: (list: TransaksiPembayaran[]) => void,
-  onError?: (err: unknown) => void
+  onError?: (err: unknown) => void,
+  limitCount = 100
 ): () => void {
-  return subscribePembayaranQuery(
-    query(collection(db, 'pembayaran')),
-    callback,
-    onError
+  const q = query(
+    collection(db, 'pembayaran'),
+    orderBy('dibuatPada', 'desc'),
+    limit(Math.max(1, Math.trunc(limitCount)))
   );
+  return subscribePembayaranQuery(q, callback, onError);
+}
+
+/**
+ * Mengambil halaman transaksi pembayaran lebih lama secara on-demand.
+ */
+export async function fetchPembayaranPage(params?: {
+  limitCount?: number;
+  cursor?: FirestoreCursor | null;
+}): Promise<FirestorePage<TransaksiPembayaran>> {
+  const limitCount = params?.limitCount ?? 50;
+  const cursor = params?.cursor ?? null;
+  const baseQuery = query(
+    collection(db, 'pembayaran'),
+    orderBy('dibuatPada', 'desc')
+  );
+  return fetchQueryPage(baseQuery, limitCount, cursor, mapDocToPembayaran);
 }

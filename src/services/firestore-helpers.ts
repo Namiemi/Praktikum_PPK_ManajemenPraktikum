@@ -3,9 +3,24 @@
  * @description Helper bersama lapisan service Firestore (konversi tipe aman, chunking query `in`).
  */
 
-import { onSnapshot, type Query } from '@react-native-firebase/firestore';
+import {
+  type DocumentSnapshot,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  type Query,
+  startAfter,
+} from '@react-native-firebase/firestore';
 
 export type DocRecord = Record<string, unknown>;
+export type FirestoreCursor = DocumentSnapshot;
+
+export interface FirestorePage<T> {
+  items: T[];
+  lastDoc: FirestoreCursor | null;
+  hasMore: boolean;
+}
 
 export function asRecord(nilai: unknown): DocRecord {
   return typeof nilai === 'object' && nilai !== null ? (nilai as DocRecord) : {};
@@ -90,4 +105,27 @@ export function subscribeChunkedQueries<T>(
   return () => {
     unsubs.forEach((u) => u());
   };
+}
+
+/**
+ * Mengambil satu halaman dokumen Firestore berbasis cursor (`limit + 1` untuk deteksi `hasMore`).
+ */
+export async function fetchQueryPage<T>(
+  baseQuery: Query,
+  limitCount: number,
+  cursor: FirestoreCursor | null | undefined,
+  mapDoc: (id: string, data: DocRecord) => T
+): Promise<FirestorePage<T>> {
+  const pageSize = Math.max(1, Math.trunc(limitCount));
+  const pagedQuery = cursor
+    ? query(baseQuery, startAfter(cursor), limit(pageSize + 1))
+    : query(baseQuery, limit(pageSize + 1));
+  const snap = await getDocs(pagedQuery);
+  const hasMore = snap.docs.length > pageSize;
+  const sliced = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+  const items = sliced.map((docSnap) =>
+    mapDoc(docSnap.id, asRecord(docSnap.data()))
+  );
+  const lastDoc = sliced.length > 0 ? sliced[sliced.length - 1] : null;
+  return { items, lastDoc, hasMore };
 }

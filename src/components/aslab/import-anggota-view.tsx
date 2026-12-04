@@ -8,7 +8,6 @@ import React from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -21,6 +20,7 @@ import {
   FieldDescriptor,
 } from '@/components/aslab/bulk-preview-list';
 import { KelasFormModal } from '@/components/aslab/kelas-form-modal';
+import { DropdownSelect } from '@/components/dropdown-select';
 import { ErrorState } from '@/components/error-state';
 import { PlusIcon, SearchIcon } from '@/components/icons/praktikum-theme-icons';
 import { KeyboardAwareScroll } from '@/components/keyboard-aware-scroll';
@@ -99,28 +99,19 @@ export function ImportAnggotaView({
               kelas unik terlebih dahulu.
             </Text>
           ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipRow}
-            >
-              {state.kelasList.map((k) => {
-                const aktif = k.id === state.effectiveKelasId;
-                return (
-                  <Pressable
-                    key={k.id}
-                    onPress={() => state.handleSelectKelas(k.id)}
-                    style={[styles.chip, aktif && styles.chipAktif]}
-                  >
-                    <Text
-                      style={[styles.chipText, aktif && styles.chipTextAktif]}
-                    >
-                      {k.nama}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+            <DropdownSelect
+              label=""
+              placeholder="Pilih kelas tujuan..."
+              searchable
+              searchPlaceholder="Cari nama kelas..."
+              opsi={state.kelasList.map((k) => ({
+                value: k.id,
+                label: k.nama,
+              }))}
+              value={state.effectiveKelasId || null}
+              onChange={state.handleSelectKelas}
+              disabled={state.submitting}
+            />
           )}
 
           {state.selectedKelas ? (
@@ -190,10 +181,23 @@ export function ImportAnggotaView({
             </View>
 
             {state.kandidatSingle.length === 0 ? (
-              <Text style={styles.emptyText}>
-                Semua akun {labelPeran.toLowerCase()} terdaftar sudah berada di
-                kelas ini atau tidak cocok dengan pencarian.
-              </Text>
+              <View style={styles.emptyWrap}>
+                <Text style={styles.emptyText}>
+                  {state.loadingUsers
+                    ? `Memuat akun ${labelPeran.toLowerCase()}...`
+                    : `Semua akun ${labelPeran.toLowerCase()} terdaftar di halaman ini sudah berada di kelas ini atau tidak cocok dengan pencarian.`}
+                </Text>
+                {state.cari.includes('@') && !state.loadingUsers ? (
+                  <Pressable
+                    style={styles.loadMoreBtn}
+                    onPress={state.handleCariEmailServer}
+                  >
+                    <Text style={styles.loadMoreText}>
+                      Cari Email Langsung di Server
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
             ) : (
               <>
                 {state.singlePagination.itemsHalaman.map((user) => (
@@ -220,7 +224,21 @@ export function ImportAnggotaView({
                   labelItem={labelPeran.toLowerCase()}
                   onSebelumnya={state.singlePagination.sebelumnya}
                   onBerikutnya={state.singlePagination.berikutnya}
+                  onKeHalaman={state.singlePagination.keHalaman}
                 />
+                {state.hasMoreUsers ? (
+                  <Pressable
+                    style={styles.loadMoreBtn}
+                    onPress={state.handleMuatLebihBanyakUser}
+                    disabled={state.loadingUsers}
+                  >
+                    <Text style={styles.loadMoreText}>
+                      {state.loadingUsers
+                        ? 'Memuat akun berikutnya...'
+                        : 'Muat Lebih Banyak Akun'}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </>
             )}
           </View>
@@ -250,9 +268,13 @@ export function ImportAnggotaView({
             <Pressable
               style={styles.uploadBtn}
               onPress={state.handleUnggah}
-              disabled={state.memprosesFile || state.submitting}
+              disabled={
+                state.memprosesFile ||
+                state.memvalidasiEmail ||
+                state.submitting
+              }
             >
-              {state.memprosesFile ? (
+              {state.memprosesFile || state.memvalidasiEmail ? (
                 <ActivityIndicator size="small" color="#2D3E2D" />
               ) : (
                 <Text style={styles.uploadText}>
@@ -343,19 +365,23 @@ const styles = StyleSheet.create({
   },
   newKelasBtnText: { fontSize: 11, fontWeight: '700', color: '#2D3E2D' },
   emptyKelasText: { fontSize: 12, color: '#5A6B5A', lineHeight: 18 },
-  chipRow: { gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#D5E0D5',
-    backgroundColor: '#FAF9F5',
-  },
-  chipAktif: { backgroundColor: '#2D3E2D', borderColor: '#2D3E2D' },
-  chipText: { fontSize: 12, fontWeight: '600', color: '#3E543E' },
-  chipTextAktif: { color: '#FFFFFF' },
   kelasMeta: { fontSize: 11, fontWeight: '600', color: '#4A5D4A' },
+  emptyWrap: { gap: 8, alignItems: 'center' },
+  loadMoreBtn: {
+    alignSelf: 'center',
+    backgroundColor: '#EEF2EC',
+    borderWidth: 1,
+    borderColor: '#D0DCCF',
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    marginTop: 4,
+  },
+  loadMoreText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#263B29',
+  },
   modeRow: {
     flexDirection: 'row',
     backgroundColor: '#EAE8E1',

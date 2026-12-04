@@ -1,23 +1,32 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
+import {
+  DashboardHeroCard,
+  DashboardSesiCard,
+  RuanganStatusCard,
+} from '@/components/aslab/dashboard-cards';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
-import {
-  CalendarIcon,
-  ClockIcon,
-  MapPinIcon,
-} from '@/components/icons/praktikum-theme-icons';
+import { SearchIcon } from '@/components/icons/praktikum-theme-icons';
 import { LoadingState } from '@/components/loading-state';
+import type { UsePaginationResult } from '@/components/pagination-controls';
 import { PaginationControls } from '@/components/pagination-controls';
-import { StatusBadge } from '@/components/status-badge';
 import {
+  DashboardTab,
   PeriodeDashboard,
-  StatusLabItem,
+  StatusLabFilter,
   useAslabDashboard,
 } from '@/hooks/use-aslab-dashboard';
-import { SesiPraktikum } from '@/types';
-import { formatDateIndo } from '@/utils';
+import type { Laboratorium, SesiPraktikum } from '@/types';
 
 const PERIODE_OPSI: readonly { key: PeriodeDashboard; label: string }[] = [
   { key: 'hari', label: 'Hari' },
@@ -25,14 +34,30 @@ const PERIODE_OPSI: readonly { key: PeriodeDashboard; label: string }[] = [
   { key: 'bulan', label: 'Bulan' },
 ];
 
-const STATUS_LAB_STYLE: Record<
-  StatusLabItem['status'],
-  { label: string; bg: string; fg: string }
-> = {
-  berlangsung: { label: 'BERLANGSUNG', bg: '#C8D7B8', fg: '#1C281C' },
-  terjadwal: { label: 'TERJADWAL', bg: '#E5EAD7', fg: '#2D3E2D' },
-  selesai: { label: 'SELESAI', bg: '#EAE8E1', fg: '#5A6B5A' },
-  kosong: { label: 'TIDAK ADA SESI', bg: '#F5F2EB', fg: '#8C9786' },
+const STATUS_FILTER_OPSI: readonly { key: StatusLabFilter; label: string }[] = [
+  { key: 'semua', label: 'Semua' },
+  { key: 'berlangsung', label: 'Berlangsung' },
+  { key: 'terjadwal', label: 'Terjadwal' },
+  { key: 'selesai', label: 'Selesai' },
+  { key: 'kosong', label: 'Kosong' },
+];
+
+const PERIODE_CAPTION_JADWAL: Record<PeriodeDashboard, string> = {
+  hari: 'Menampilkan jadwal hari ini',
+  minggu: 'Menampilkan jadwal 7 hari ke depan',
+  bulan: 'Menampilkan jadwal bulan ini',
+};
+
+const PERIODE_CAPTION_RIWAYAT: Record<PeriodeDashboard, string> = {
+  hari: 'Menampilkan kegiatan selesai hari ini',
+  minggu: 'Menampilkan kegiatan selesai 7 hari terakhir',
+  bulan: 'Menampilkan kegiatan selesai bulan ini',
+};
+
+const SEARCH_PLACEHOLDER: Record<DashboardTab, string> = {
+  ruangan: 'Cari ruangan, lokasi, atau kelas aktif...',
+  jadwal: 'Cari kelas, topik, ruangan, atau asprak...',
+  riwayat: 'Cari kelas, topik, ruangan, atau asprak...',
 };
 
 export default function AslabDashboardScreen() {
@@ -42,13 +67,28 @@ export default function AslabDashboardScreen() {
     retry,
     periode,
     setPeriode,
+    activeTab,
+    setActiveTab,
+    statusLabFilter,
+    setStatusLabFilter,
+    kataKunci,
+    setKataKunci,
     laboratoriumList,
     totalLab,
     totalKelas,
     totalPraktikan,
+    berlangsungLabCount,
     statusLabList,
+    filteredStatusLabList,
     jadwalAktif,
+    filteredJadwalAktif,
     riwayatKegiatan,
+    filteredRiwayatKegiatan,
+    hasMoreArsipSesi,
+    loadingArsipSesi,
+    handleMuatArsipSesi,
+    archiveError,
+    statusLabPagination,
     jadwalPagination,
     riwayatKegiatanPagination,
   } = useAslabDashboard();
@@ -58,20 +98,296 @@ export default function AslabDashboardScreen() {
 
   const labMap = new Map(laboratoriumList.map((l) => [l.id, l]));
 
+  const tabs: readonly { key: DashboardTab; label: string; count: number }[] = [
+    { key: 'ruangan', label: 'Ruangan', count: statusLabList.length },
+    { key: 'jadwal', label: 'Jadwal', count: jadwalAktif.length },
+    { key: 'riwayat', label: 'Riwayat', count: riwayatKegiatan.length },
+  ];
+
   return (
     <ScrollView
       style={styles.scroll}
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
     >
+      <DashboardHeroCard
+        totalKelas={totalKelas}
+        totalLab={totalLab}
+        totalPraktikan={totalPraktikan}
+        berlangsungLabCount={berlangsungLabCount}
+      />
+
+      <View style={styles.tabTrack}>
+        {tabs.map((tab) => {
+          const aktif = activeTab === tab.key;
+          return (
+            <Pressable
+              key={tab.key}
+              onPress={() => setActiveTab(tab.key)}
+              style={({ pressed }) => [
+                styles.tabBtn,
+                aktif && styles.tabBtnAktif,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: aktif }}
+            >
+              <Text
+                style={[styles.tabLabel, aktif && styles.tabLabelAktif]}
+                numberOfLines={1}
+              >
+                {tab.label}
+              </Text>
+              <View
+                style={[
+                  styles.tabCountBadge,
+                  aktif && styles.tabCountBadgeAktif,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.tabCountText,
+                    aktif && styles.tabCountTextAktif,
+                  ]}
+                >
+                  {tab.count}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View style={styles.searchBox}>
+        <SearchIcon size={15} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder={SEARCH_PLACEHOLDER[activeTab]}
+          placeholderTextColor="#8C9786"
+          value={kataKunci}
+          onChangeText={setKataKunci}
+        />
+        {kataKunci ? (
+          <Pressable
+            onPress={() => setKataKunci('')}
+            style={styles.clearBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Bersihkan pencarian"
+          >
+            <Text style={styles.clearBtnText}>Reset</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {archiveError ? (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorText}>{archiveError}</Text>
+        </View>
+      ) : null}
+
+      {activeTab === 'ruangan' ? (
+        <View style={styles.tabSection}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterChipRow}
+          >
+            {STATUS_FILTER_OPSI.map((opsi) => {
+              const aktif = statusLabFilter === opsi.key;
+              return (
+                <Pressable
+                  key={opsi.key}
+                  onPress={() => setStatusLabFilter(opsi.key)}
+                  style={({ pressed }) => [
+                    styles.filterChip,
+                    aktif && styles.filterChipAktif,
+                    pressed && styles.pressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: aktif }}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      aktif && styles.filterChipTextAktif,
+                    ]}
+                  >
+                    {opsi.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {filteredStatusLabList.length === 0 ? (
+            <EmptyState
+              variant="schedule"
+              judul={
+                statusLabList.length === 0
+                  ? 'Belum Ada Ruangan Lab'
+                  : 'Tidak Ada Ruangan Cocok'
+              }
+              deskripsi={
+                statusLabList.length === 0
+                  ? 'Tambahkan ruangan di menu Ruangan Lab untuk memantau aktivitas.'
+                  : 'Coba ubah kata kunci atau filter status ruangan di atas.'
+              }
+            />
+          ) : (
+            <View style={styles.cardList}>
+              {statusLabPagination.itemsHalaman.map((item) => (
+                <RuanganStatusCard key={item.lab.id} item={item} />
+              ))}
+              <PaginationControls
+                halaman={statusLabPagination.halaman}
+                totalHalaman={statusLabPagination.totalHalaman}
+                totalItem={statusLabPagination.totalItem}
+                labelItem="ruangan"
+                onSebelumnya={statusLabPagination.sebelumnya}
+                onBerikutnya={statusLabPagination.berikutnya}
+                onKeHalaman={statusLabPagination.keHalaman}
+              />
+            </View>
+          )}
+        </View>
+      ) : null}
+
+      {activeTab === 'jadwal' ? (
+        <SesiTabSection
+          periode={periode}
+          onSelectPeriode={setPeriode}
+          caption={PERIODE_CAPTION_JADWAL[periode]}
+          items={filteredJadwalAktif}
+          pagination={jadwalPagination}
+          labMap={labMap}
+          emptyTitle="Tidak Ada Jadwal Aktif"
+          emptyDescription="Belum ada jadwal berlangsung atau akan datang yang cocok dengan filter."
+          labelItem="jadwal"
+        />
+      ) : null}
+
+      {activeTab === 'riwayat' ? (
+        <SesiTabSection
+          periode={periode}
+          onSelectPeriode={setPeriode}
+          caption={PERIODE_CAPTION_RIWAYAT[periode]}
+          items={filteredRiwayatKegiatan}
+          pagination={riwayatKegiatanPagination}
+          labMap={labMap}
+          emptyTitle="Belum Ada Riwayat Selesai"
+          emptyDescription="Belum ada kegiatan selesai pada rentang ini. Anda dapat memuat arsip sesi lama di bawah bila tersedia."
+          labelItem="kegiatan"
+          footerSlot={
+            hasMoreArsipSesi ? (
+              <Pressable
+                style={styles.loadArchiveBtn}
+                onPress={handleMuatArsipSesi}
+                disabled={loadingArsipSesi}
+              >
+                {loadingArsipSesi ? (
+                  <ActivityIndicator size="small" color="#263B29" />
+                ) : (
+                  <Text style={styles.loadArchiveText}>
+                    Muat Arsip Sesi Lebih Lama
+                  </Text>
+                )}
+              </Pressable>
+            ) : null
+          }
+        />
+      ) : null}
+    </ScrollView>
+  );
+}
+
+interface SesiTabSectionProps {
+  periode: PeriodeDashboard;
+  onSelectPeriode: (next: PeriodeDashboard) => void;
+  caption: string;
+  items: readonly SesiPraktikum[];
+  pagination: UsePaginationResult<SesiPraktikum>;
+  labMap: Map<string, Laboratorium>;
+  emptyTitle: string;
+  emptyDescription: string;
+  labelItem: string;
+  footerSlot?: React.ReactNode;
+}
+
+function SesiTabSection({
+  periode,
+  onSelectPeriode,
+  caption,
+  items,
+  pagination,
+  labMap,
+  emptyTitle,
+  emptyDescription,
+  labelItem,
+  footerSlot,
+}: SesiTabSectionProps) {
+  return (
+    <View style={styles.tabSection}>
+      <PeriodeFilterBar
+        periode={periode}
+        onSelect={onSelectPeriode}
+        caption={caption}
+      />
+
+      {items.length === 0 ? (
+        <EmptyState
+          variant="schedule"
+          judul={emptyTitle}
+          deskripsi={emptyDescription}
+        />
+      ) : (
+        <View style={styles.cardList}>
+          {pagination.itemsHalaman.map((sesi) => (
+            <DashboardSesiCard
+              key={sesi.id}
+              sesi={sesi}
+              lokasiLab={labMap.get(sesi.labId)?.lokasi}
+            />
+          ))}
+          <PaginationControls
+            halaman={pagination.halaman}
+            totalHalaman={pagination.totalHalaman}
+            totalItem={pagination.totalItem}
+            labelItem={labelItem}
+            onSebelumnya={pagination.sebelumnya}
+            onBerikutnya={pagination.berikutnya}
+            onKeHalaman={pagination.keHalaman}
+          />
+        </View>
+      )}
+      {footerSlot}
+    </View>
+  );
+}
+
+function PeriodeFilterBar({
+  periode,
+  onSelect,
+  caption,
+}: {
+  periode: PeriodeDashboard;
+  onSelect: (next: PeriodeDashboard) => void;
+  caption: string;
+}) {
+  return (
+    <View style={styles.periodeWrapper}>
       <View style={styles.periodeBar}>
         {PERIODE_OPSI.map((opsi) => {
           const aktif = periode === opsi.key;
           return (
             <Pressable
               key={opsi.key}
-              onPress={() => setPeriode(opsi.key)}
-              style={[styles.periodeBtn, aktif && styles.periodeBtnAktif]}
+              onPress={() => onSelect(opsi.key)}
+              style={({ pressed }) => [
+                styles.periodeBtn,
+                aktif && styles.periodeBtnAktif,
+                pressed && styles.pressed,
+              ]}
               accessibilityRole="tab"
               accessibilityState={{ selected: aktif }}
             >
@@ -84,250 +400,189 @@ export default function AslabDashboardScreen() {
           );
         })}
       </View>
-
-      <View style={styles.summaryRow}>
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>Kelas Aktif</Text>
-          <Text style={styles.summaryValue}>{totalKelas}</Text>
-        </View>
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>Ruangan Lab</Text>
-          <Text style={styles.summaryValue}>{totalLab}</Text>
-        </View>
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>Praktikan</Text>
-          <Text style={styles.summaryValue}>{totalPraktikan}</Text>
-        </View>
-      </View>
-
-      <Text style={styles.sectionTitle}>
-        Status Ruangan Lab ({statusLabList.length})
-      </Text>
-      {statusLabList.length === 0 ? (
-        <EmptyState
-          variant="schedule"
-          judul="Belum Ada Ruangan Lab"
-          deskripsi="Tambahkan ruangan di menu Ruangan Lab untuk memantau aktivitas."
-        />
-      ) : (
-        <View style={styles.sectionList}>
-          {statusLabList.map((item) => {
-            const badge = STATUS_LAB_STYLE[item.status];
-            const sesiUtama =
-              item.aktivitas.berlangsung[0] ?? item.aktivitas.berikutnya;
-            return (
-              <View key={item.lab.id} style={styles.labStatusCard}>
-                <View style={styles.cardHeader}>
-                  <View style={styles.flex1}>
-                    <Text style={styles.cardTitle}>{item.lab.nama}</Text>
-                    <Text style={styles.cardSubtitle}>{item.lab.lokasi}</Text>
-                  </View>
-                  <View style={[styles.pill, { backgroundColor: badge.bg }]}>
-                    <Text style={[styles.pillText, { color: badge.fg }]}>
-                      {badge.label}
-                    </Text>
-                  </View>
-                </View>
-                {sesiUtama ? (
-                  <Text style={styles.sesiPreview}>
-                    {sesiUtama.kelasNama} · Pertemuan {sesiUtama.pertemuan}:{' '}
-                    {sesiUtama.topik} ({sesiUtama.jamMulai}–{sesiUtama.jamSelesai}{' '}
-                    WIB)
-                  </Text>
-                ) : (
-                  <Text style={styles.sesiMuted}>
-                    Tidak ada sesi aktif atau terjadwal berikutnya.
-                  </Text>
-                )}
-              </View>
-            );
-          })}
-        </View>
-      )}
-
-      <Text style={styles.sectionTitle}>
-        Jadwal Berlangsung & Akan Datang ({jadwalAktif.length})
-      </Text>
-      {jadwalAktif.length === 0 ? (
-        <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>
-            Tidak ada jadwal berlangsung atau akan datang pada rentang ini.
-          </Text>
-        </View>
-      ) : (
-        <View style={styles.sectionList}>
-          {jadwalPagination.itemsHalaman.map((sesi) => (
-            <SesiRingkasCard
-              key={sesi.id}
-              sesi={sesi}
-              lokasiLab={labMap.get(sesi.labId)?.lokasi}
-            />
-          ))}
-          <PaginationControls
-            halaman={jadwalPagination.halaman}
-            totalHalaman={jadwalPagination.totalHalaman}
-            totalItem={jadwalPagination.totalItem}
-            labelItem="jadwal"
-            onSebelumnya={jadwalPagination.sebelumnya}
-            onBerikutnya={jadwalPagination.berikutnya}
-          />
-        </View>
-      )}
-
-      <Text style={styles.sectionTitle}>
-        Riwayat Kegiatan Selesai ({riwayatKegiatan.length})
-      </Text>
-      {riwayatKegiatan.length === 0 ? (
-        <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>
-            Belum ada riwayat kegiatan selesai pada rentang ini.
-          </Text>
-        </View>
-      ) : (
-        <View style={styles.sectionList}>
-          {riwayatKegiatanPagination.itemsHalaman.map((sesi) => (
-            <SesiRingkasCard
-              key={sesi.id}
-              sesi={sesi}
-              lokasiLab={labMap.get(sesi.labId)?.lokasi}
-            />
-          ))}
-          <PaginationControls
-            halaman={riwayatKegiatanPagination.halaman}
-            totalHalaman={riwayatKegiatanPagination.totalHalaman}
-            totalItem={riwayatKegiatanPagination.totalItem}
-            labelItem="kegiatan"
-            onSebelumnya={riwayatKegiatanPagination.sebelumnya}
-            onBerikutnya={riwayatKegiatanPagination.berikutnya}
-          />
-        </View>
-      )}
-    </ScrollView>
-  );
-}
-
-function SesiRingkasCard({
-  sesi,
-  lokasiLab,
-}: {
-  sesi: SesiPraktikum;
-  lokasiLab?: string;
-}) {
-  const statusBadge =
-    sesi.status === 'DIBUKA'
-      ? 'dibuka'
-      : sesi.status === 'DITUTUP'
-        ? 'ditutup'
-        : 'belum_dibuka';
-
-  return (
-    <View style={styles.sesiCard}>
-      <View style={styles.cardHeader}>
-        <Text style={styles.cardTitle} numberOfLines={2}>
-          {sesi.kelasNama}
-        </Text>
-        <StatusBadge status={statusBadge} />
-      </View>
-      <Text style={styles.sesiTopik} numberOfLines={1}>
-        Pertemuan {sesi.pertemuan}: {sesi.topik}
-      </Text>
-      <View style={styles.metaRow}>
-        <CalendarIcon size={12} color="#5A6B5A" />
-        <Text style={styles.metaText}>{formatDateIndo(sesi.tanggal)}</Text>
-        <ClockIcon size={12} color="#5A6B5A" />
-        <Text style={styles.metaText}>
-          {sesi.jamMulai} - {sesi.jamSelesai}
-        </Text>
-      </View>
-      <View style={styles.metaRow}>
-        <MapPinIcon size={12} color="#5A6B5A" />
-        <Text style={styles.metaText}>
-          {sesi.labNama}
-          {lokasiLab ? ` (${lokasiLab})` : ''}
-        </Text>
-      </View>
+      <Text style={styles.periodeCaption}>{caption}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1, backgroundColor: '#FDFBF7' },
-  scrollContent: { padding: 18, paddingBottom: 36 },
+  scroll: {
+    flex: 1,
+    backgroundColor: '#FDFBF7',
+  },
+  scrollContent: {
+    padding: 18,
+    paddingBottom: 36,
+  },
+  tabTrack: {
+    flexDirection: 'row',
+    backgroundColor: '#EAE8E1',
+    borderRadius: 14,
+    padding: 4,
+    gap: 4,
+    marginBottom: 12,
+  },
+  tabBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+  },
+  tabBtnAktif: {
+    backgroundColor: '#263B29',
+  },
+  tabLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#5A6B5A',
+  },
+  tabLabelAktif: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  tabCountBadge: {
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    backgroundColor: '#DDD9CE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabCountBadgeAktif: {
+    backgroundColor: 'rgba(200, 215, 184, 0.25)',
+  },
+  tabCountText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#3E543E',
+    fontVariant: ['tabular-nums'],
+  },
+  tabCountTextAktif: {
+    color: '#E5EAD7',
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2EBE0',
+    paddingHorizontal: 12,
+    marginBottom: 12,
+  },
+  searchInput: {
+    flex: 1,
+    height: 42,
+    fontSize: 13,
+    color: '#1C281C',
+  },
+  clearBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#EEF2EC',
+  },
+  clearBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#344E38',
+  },
+  errorBanner: {
+    backgroundColor: '#F4DFDA',
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 10,
+  },
+  errorText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#9E3B2B',
+  },
+  tabSection: {
+    gap: 12,
+  },
+  filterChipRow: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  filterChip: {
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2EBE0',
+  },
+  filterChipAktif: {
+    backgroundColor: '#344E38',
+    borderColor: '#344E38',
+  },
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475A47',
+  },
+  filterChipTextAktif: {
+    color: '#FFFFFF',
+  },
+  periodeWrapper: {
+    gap: 6,
+  },
   periodeBar: {
     flexDirection: 'row',
     backgroundColor: '#EAE8E1',
     borderRadius: 12,
     padding: 3,
-    marginBottom: 14,
   },
-  periodeBtn: { flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: 'center' },
-  periodeBtnAktif: { backgroundColor: '#2D3E2D' },
-  periodeText: { fontSize: 13, fontWeight: '600', color: '#5A6B5A' },
-  periodeTextAktif: { color: '#FFFFFF', fontWeight: '700' },
-  summaryRow: { flexDirection: 'row', gap: 10, marginBottom: 18 },
-  summaryCard: {
+  periodeBtn: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E6E4DD',
-    padding: 12,
-    gap: 4,
+    paddingVertical: 7,
+    borderRadius: 10,
+    alignItems: 'center',
   },
-  summaryLabel: { fontSize: 11, fontWeight: '600', color: '#5A6B5A' },
-  summaryValue: {
-    fontSize: 20,
+  periodeBtnAktif: {
+    backgroundColor: '#344E38',
+  },
+  periodeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#5A6B5A',
+  },
+  periodeTextAktif: {
+    color: '#FFFFFF',
     fontWeight: '700',
-    color: '#1C281C',
-    fontVariant: ['tabular-nums'],
   },
-  sectionTitle: {
-    fontSize: 14,
+  periodeCaption: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#6E7A6A',
+    paddingHorizontal: 2,
+  },
+  cardList: {
+    gap: 10,
+  },
+  loadArchiveBtn: {
+    alignSelf: 'center',
+    backgroundColor: '#EEF2EC',
+    borderWidth: 1,
+    borderColor: '#D0DCCF',
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    marginTop: 4,
+  },
+  loadArchiveText: {
+    fontSize: 12,
     fontWeight: '700',
-    color: '#2E3E2E',
-    marginTop: 6,
-    marginBottom: 10,
+    color: '#263B29',
   },
-  sectionList: { gap: 10, marginBottom: 16 },
-  labStatusCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E6E4DD',
-    padding: 14,
-    gap: 6,
+  pressed: {
+    opacity: 0.85,
   },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  flex1: { flex: 1 },
-  cardTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: '#1C281C' },
-  cardSubtitle: { fontSize: 12, color: '#5A6B5A', marginTop: 2 },
-  pill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999 },
-  pillText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.4 },
-  sesiPreview: { fontSize: 12, fontWeight: '600', color: '#344E38' },
-  sesiMuted: { fontSize: 12, color: '#8C9786' },
-  sesiCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E6E4DD',
-    padding: 14,
-    gap: 4,
-  },
-  sesiTopik: { fontSize: 12, fontWeight: '600', color: '#2E3E2E' },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
-  metaText: { fontSize: 11, color: '#5A6B5A', marginRight: 6 },
-  emptyBox: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E6E4DD',
-    padding: 16,
-    marginBottom: 16,
-  },
-  emptyText: { fontSize: 12, color: '#5A6B5A', textAlign: 'center' },
 });

@@ -117,8 +117,11 @@ export function hitungDataDashboardAslab(params: {
   kelasList: readonly Kelas[];
   kelasAnggotaList: readonly KelasAnggota[];
   semuaSesiList: readonly SesiPraktikum[];
+  arsipSesiList?: readonly SesiPraktikum[];
   tagihanList: readonly TagihanDenda[];
+  extraTagihanList?: readonly TagihanDenda[];
   pembayaranList: readonly TransaksiPembayaran[];
+  extraPembayaranList?: readonly TransaksiPembayaran[];
   kelasIdFilter?: string | null;
   sekarang?: Date;
 }) {
@@ -128,28 +131,54 @@ export function hitungDataDashboardAslab(params: {
     kelasList,
     kelasAnggotaList,
     semuaSesiList,
+    arsipSesiList = [],
     tagihanList,
+    extraTagihanList = [],
     pembayaranList,
+    extraPembayaranList = [],
     kelasIdFilter = null,
     sekarang = new Date(),
   } = params;
 
   const hariIni = formatTanggalIsoLokal(sekarang);
   const kelasNamaMap = new Map(kelasList.map((k) => [k.id, k.nama]));
-  const sesiArray = [...semuaSesiList];
+
+  const sesiMap = new Map<string, SesiPraktikum>();
+  arsipSesiList.forEach((s) => sesiMap.set(s.id, s));
+  semuaSesiList.forEach((s) => sesiMap.set(s.id, s));
+  const allSesi = Array.from(sesiMap.values());
+
+  // ponytail: pre-grouping O(N) sebelum loop lab agar dashboard tetap ringan pada ratusan sesi
+  const sesiPerLab = new Map<string, SesiPraktikum[]>();
+  const sesiHariIniCountPerLab = new Map<string, number>();
+  const hasSesiSelesaiHariIni = new Set<string>();
+
+  allSesi.forEach((s) => {
+    const group = sesiPerLab.get(s.labId);
+    if (group) group.push(s);
+    else sesiPerLab.set(s.labId, [s]);
+
+    if (s.tanggal === hariIni) {
+      sesiHariIniCountPerLab.set(
+        s.labId,
+        (sesiHariIniCountPerLab.get(s.labId) ?? 0) + 1
+      );
+      if (s.status === 'DITUTUP') {
+        hasSesiSelesaiHariIni.add(s.labId);
+      }
+    }
+  });
 
   const statusLabList: StatusLabItem[] = laboratoriumList.map((lab) => {
-    const aktivitas = getAktivitasLab(lab.id, sesiArray, sekarang);
-    const sesiHariIni = semuaSesiList.filter(
-      (s) => s.labId === lab.id && s.tanggal === hariIni
-    );
+    const sesiLab = sesiPerLab.get(lab.id) ?? [];
+    const aktivitas = getAktivitasLab(lab.id, sesiLab, sekarang);
 
     let status: StatusLabItem['status'] = 'kosong';
     if (aktivitas.berlangsung.length > 0) {
       status = 'berlangsung';
     } else if (aktivitas.berikutnya?.tanggal === hariIni) {
       status = 'terjadwal';
-    } else if (sesiHariIni.some((s) => s.status === 'DITUTUP')) {
+    } else if (hasSesiSelesaiHariIni.has(lab.id)) {
       status = 'selesai';
     }
 
@@ -157,11 +186,11 @@ export function hitungDataDashboardAslab(params: {
       lab,
       status,
       aktivitas,
-      sesiHariIniCount: sesiHariIni.length,
+      sesiHariIniCount: sesiHariIniCountPerLab.get(lab.id) ?? 0,
     };
   });
 
-  const jadwalAktif = semuaSesiList
+  const jadwalAktif = allSesi
     .filter((s) => {
       if (s.status === 'DITUTUP') return false;
       if (s.status === 'DIBUKA') return true;
@@ -175,7 +204,7 @@ export function hitungDataDashboardAslab(params: {
       );
     });
 
-  const riwayatKegiatan = semuaSesiList
+  const riwayatKegiatan = allSesi
     .filter(
       (s) =>
         s.status === 'DITUTUP' &&
@@ -185,7 +214,17 @@ export function hitungDataDashboardAslab(params: {
       `${b.tanggal}-${b.jamMulai}`.localeCompare(`${a.tanggal}-${a.jamMulai}`)
     );
 
-  const pembayaranPeriode = pembayaranList.filter(
+  const pembayaranMap = new Map<string, TransaksiPembayaran>();
+  extraPembayaranList.forEach((p) => pembayaranMap.set(p.orderId, p));
+  pembayaranList.forEach((p) => pembayaranMap.set(p.orderId, p));
+  const mergedPembayaran = Array.from(pembayaranMap.values());
+
+  const tagihanMap = new Map<string, TagihanDenda>();
+  extraTagihanList.forEach((t) => tagihanMap.set(t.id, t));
+  tagihanList.forEach((t) => tagihanMap.set(t.id, t));
+  const mergedTagihan = Array.from(tagihanMap.values());
+
+  const pembayaranPeriode = mergedPembayaran.filter(
     (p) =>
       (!kelasIdFilter || p.kelasId === kelasIdFilter) &&
       dalamRentangPeriode(
@@ -196,7 +235,7 @@ export function hitungDataDashboardAslab(params: {
       )
   );
 
-  const tagihanPeriode = tagihanList.filter(
+  const tagihanPeriode = mergedTagihan.filter(
     (t) =>
       (!kelasIdFilter || t.kelasId === kelasIdFilter) &&
       dalamRentangPeriode(

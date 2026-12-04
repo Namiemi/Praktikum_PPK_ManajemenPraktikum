@@ -141,7 +141,7 @@ export default function RiwayatPraktikanScreen() {
       <View style={styles.itemCard}>
         <View style={styles.cardHeaderRow}>
           <Text style={styles.itemMataKuliah} numberOfLines={2}>
-            {item.sesi.mataKuliah} · Pertemuan {item.sesi.pertemuan}
+            {item.sesi.kelasNama} · Pertemuan {item.sesi.pertemuan}
           </Text>
           <View style={[styles.chip, { backgroundColor: badge.bg }]}>
             <Text style={[styles.chipText, { color: badge.text }]}>

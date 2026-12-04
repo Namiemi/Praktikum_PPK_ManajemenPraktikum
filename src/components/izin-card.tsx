@@ -64,10 +64,10 @@ export function IzinCard({ izin }: IzinCardProps) {
         </Text>
       </View>
 
-      {izin.catatanAsisten ? (
+      {izin.catatanAsprak ? (
         <View style={styles.catatan}>
-          <Text style={styles.catatanLabel}>Catatan asisten</Text>
-          <Text style={styles.catatanText}>{izin.catatanAsisten}</Text>
+          <Text style={styles.catatanLabel}>Catatan Asprak</Text>
+          <Text style={styles.catatanText}>{izin.catatanAsprak}</Text>
         </View>
       ) : null}
 

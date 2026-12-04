@@ -99,7 +99,7 @@ function KartuSesi({ sesi }: { sesi: SesiPraktikum }) {
     <View style={styles.kartu}>
       <View style={styles.kartuHeader}>
         <Text style={styles.kartuJudul} numberOfLines={2}>
-          {sesi.mataKuliah} · Kelas {sesi.kelas}
+          {sesi.kelasNama}
         </Text>
         <StatusBadge status={BADGE_STATUS[sesi.status]} />
       </View>

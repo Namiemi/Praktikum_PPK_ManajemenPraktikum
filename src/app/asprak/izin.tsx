@@ -38,8 +38,8 @@ export default function AsistenIzinScreen() {
     filteredIzin,
     menungguCount,
     decisionTarget,
-    catatanAsisten,
-    setCatatanAsisten,
+    catatanAsprak,
+    setCatatanAsprak,
     submitting,
     actionError,
     handleOpenKeputusan,
@@ -153,8 +153,8 @@ export default function AsistenIzinScreen() {
 
       <IzinKeputusanModal
         target={decisionTarget}
-        catatan={catatanAsisten}
-        onChangeCatatan={setCatatanAsisten}
+        catatan={catatanAsprak}
+        onChangeCatatan={setCatatanAsprak}
         submitting={submitting}
         errorMessage={actionError}
         onConfirm={handleConfirmKeputusan}

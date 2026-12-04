@@ -108,9 +108,9 @@ export function PraktikanPanel({ sesi }: PraktikanPanelProps) {
         </Text>
         <Text style={isDitolak ? styles.teksDitolak : styles.teksInfo}>
           {izinSaya.status === 'menunggu'
-            ? 'Pengajuan izin Anda sedang diperiksa asisten.'
-            : izinSaya.catatanAsisten
-              ? `Catatan asisten: ${izinSaya.catatanAsisten}`
+            ? 'Pengajuan izin Anda sedang diperiksa asprak.'
+            : izinSaya.catatanAsprak
+              ? `Catatan asprak: ${izinSaya.catatanAsprak}`
               : 'Silakan hadir dan lakukan presensi bila sesi dibuka.'}
         </Text>
       </View>

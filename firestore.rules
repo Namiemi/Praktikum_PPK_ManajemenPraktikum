@@ -3,9 +3,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ============================================================
-    // Helper umum (FR-46, SRS-55, SRS-63)
-    // Peran dibaca dari users/{uid}, bukan token, karena aplikasi tidak
-    // memakai Cloud Functions/custom claims untuk mengisi peran ke token.
+    // Helper umum v2 (pemisahan laboratorium ruangan vs kelas unik
+    // + tabel penengah kelasAnggota + konfigurasi/denda global)
     // ============================================================
 
     function isSignedIn() {
@@ -32,82 +31,52 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/laboratorium/$(labId)).data;
     }
 
-    function kelasDoc(kelasId) {
-      return get(/databases/$(database)/documents/kelas/$(kelasId)).data;
-    }
-
     function sesiDoc(sesiId) {
       return get(/databases/$(database)/documents/sesi/$(sesiId)).data;
     }
 
-    // Kewenangan Asprak SELALU lewat laboratorium.asprakIds, bukan
-    // sesi.asprakId, agar Asprak pengganti/pindah lab langsung berlaku
-    // (SRS-63, edge case 4 sprint-4.md §6.4).
-    function isLabAsprak(labId) {
-      return isAsprak()
-        && labId is string
-        && request.auth.uid in labDoc(labId).asprakIds;
+    function dendaConfig() {
+      return get(/databases/$(database)/documents/konfigurasi/denda).data;
     }
 
-    function isLabPraktikan(labId) {
-      return isPraktikan()
-        && labId is string
-        && request.auth.uid in labDoc(labId).praktikanIds;
-    }
-
-    // Kelas berada di bawah laboratorium; peserta kelas = praktikanIds lab.
     function isKelasAsprak(kelasId) {
-      return kelasId is string && isLabAsprak(kelasDoc(kelasId).labId);
+      return isAsprak()
+        && kelasId is string
+        && exists(/databases/$(database)/documents/kelasAnggota/$(kelasId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/kelasAnggota/$(kelasId + '_' + request.auth.uid)).data.peran == 'asprak';
     }
 
     function isKelasPraktikan(kelasId) {
-      return kelasId is string && isLabPraktikan(kelasDoc(kelasId).labId);
+      return isPraktikan()
+        && kelasId is string
+        && exists(/databases/$(database)/documents/kelasAnggota/$(kelasId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/kelasAnggota/$(kelasId + '_' + request.auth.uid)).data.peran == 'praktikan';
     }
 
-    function listOfId(nilai) {
-      return nilai is list && nilai.size() <= 100;
-    }
-
-    // Validasi laboratorium: radius > 0, grace >= 0, nominal denda >= 0
-    // (FR-47, SRS-56).
+    // Validasi ruangan laboratorium fisik: radius >= 1 meter (#7).
     function isLabValid(d) {
       return d.nama is string && d.nama.size() > 0
-        && d.mataKuliah is string
-        && d.lokasi is string
+        && d.lokasi is string && d.lokasi.size() > 0
         && d.latitude is number && d.latitude >= -90 && d.latitude <= 90
         && d.longitude is number && d.longitude >= -180 && d.longitude <= 180
-        && d.radius is number && d.radius > 0
-        && d.gracePeriodMenit is number && d.gracePeriodMenit >= 0
-        && d.nominalDenda is number && d.nominalDenda >= 0
-        && d.aslabId is string
-        && (d.get('aslabNama', null) == null || d.aslabNama is string)
-        && listOfId(d.asprakIds)
-        && listOfId(d.praktikanIds);
+        && d.radius is number && d.radius >= 1;
     }
 
     function isKelasValid(d) {
       return d.nama is string && d.nama.size() > 0
-        && d.mataKuliah is string && d.mataKuliah.size() > 0
-        && d.labId is string
-        && (d.get('labNama', null) == null || d.labNama is string)
-        && d.asprakId is string
-        && (d.get('asprakNama', null) == null || d.asprakNama is string)
-        // TODO FR-52: field legacy, dihapus setelah layar asisten migrasi.
-        && d.asistenId is string
-        && (d.get('asistenNama', null) == null || d.asistenNama is string);
+        && d.namaNormalized is string && d.namaNormalized.size() > 0;
     }
 
     function isSesiRincianValid(d) {
-      return d.mataKuliah is string && d.mataKuliah.size() > 0
-        && d.pertemuan is number && d.pertemuan >= 1
-        && d.topik is string
-        && d.kelasId is string
-        && d.kelas is string && d.kelas.size() > 0
+      return d.pertemuan is number && d.pertemuan >= 1
+        && d.topik is string && d.topik.size() > 0
+        && d.kelasId is string && d.kelasId.size() > 0
+        && d.kelasNama is string && d.kelasNama.size() > 0
+        && d.labId is string && d.labId.size() > 0
+        && d.labNama is string && d.labNama.size() > 0
         && d.tanggal is string && d.tanggal.size() > 0
         && d.jamMulai is string && d.jamMulai.size() > 0
         && d.jamSelesai is string && d.jamSelesai.size() > 0
-        && d.ruang is string
-        && d.labId is string && d.labId.size() > 0
         && (d.get('catatan', null) == null || d.catatan is string);
     }
 
@@ -124,26 +93,21 @@ service cloud.firestore {
         && (d.get('tagihanId', null) == null || d.tagihanId is string)
         && (d.get('orderId', null) == null || d.orderId is string)
         && d.targetUid is string && d.targetUid.size() > 0
-        // notification.ts memakai serverTimestamp() (baris 193), jadi
-        // dibuatPada wajib sama dengan request.time.
         && d.dibuatPada == request.time;
     }
 
     // ============================================================
-    // 1. Users (FR-16, FR-42, SRS-55)
+    // 1. Users
     // ============================================================
 
     match /users/{uid} {
-      // Pemilik, Aslab (validasi bulk insert/pindah anggota), atau Asprak
-      // (daftar praktikan/asprak per lab).
       allow read: if isSignedIn()
         && (request.auth.uid == uid || isAslab() || isAsprak());
 
-      // Registrasi mandiri. labIds WAJIB kosong dan hanya diisi Aslab.
       allow create: if isSignedIn()
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly([
-          'nama', 'nim', 'email', 'peran', 'labIds', 'fcmToken', 'dibuatPada'
+          'nama', 'nim', 'email', 'peran', 'fcmToken', 'dibuatPada'
         ])
         && request.resource.data.nama is string
         && request.resource.data.nama.size() >= 3
@@ -151,8 +115,6 @@ service cloud.firestore {
         && request.resource.data.nim.matches('^[0-9]{14}$')
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.peran in ['aslab', 'asprak', 'praktikan']
-        && request.resource.data.labIds is list
-        && request.resource.data.labIds.size() == 0
         && (request.resource.data.get('fcmToken', null) == null
             || (request.resource.data.fcmToken is string
                 && request.resource.data.fcmToken.size() > 0))
@@ -160,43 +122,29 @@ service cloud.firestore {
         && (
           request.resource.data.peran == 'praktikan'
           || (
-            // roleWhitelist dicek ulang di server rules; klien juga
-            // memeriksanya sebelum membuat akun Auth.
             exists(/databases/$(database)/documents/roleWhitelist/$(request.resource.data.email))
             && get(/databases/$(database)/documents/roleWhitelist/$(request.resource.data.email)).data.peran
                  == request.resource.data.peran
           )
         );
 
-      // Pemilik hanya boleh mengubah profil/fcmToken. labIds HANYA Aslab.
-      allow update: if isSignedIn() && (
-        (
-          request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['nama', 'nim', 'fcmToken'])
-          && request.resource.data.nama is string
-          && request.resource.data.nama.size() >= 3
-          && request.resource.data.nim is string
-          && request.resource.data.nim.matches('^[0-9]{14}$')
-          // fcmToken null diizinkan: simpanFcmTokenUser(uid, null).
-          && (request.resource.data.get('fcmToken', null) == null
-              || (request.resource.data.fcmToken is string
-                  && request.resource.data.fcmToken.size() > 0))
-        ) || (
-          isAslab()
-          && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['labIds'])
-          && listOfId(request.resource.data.labIds)
-        )
-      );
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['nama', 'nim', 'fcmToken'])
+        && request.resource.data.nama is string
+        && request.resource.data.nama.size() >= 3
+        && request.resource.data.nim is string
+        && request.resource.data.nim.matches('^[0-9]{14}$')
+        && (request.resource.data.get('fcmToken', null) == null
+            || (request.resource.data.fcmToken is string
+                && request.resource.data.fcmToken.size() > 0));
 
       allow delete: if false;
     }
 
     // ============================================================
-    // 2. Role Whitelist (FR-42, SRS-55)
-    // Registrasi Asprak/Aslab memanggil getDoc SEBELUM login, jadi satu
-    // dokumen boleh dibaca tanpa auth. list/write tetap ditutup.
+    // 2. Role Whitelist
     // ============================================================
 
     match /roleWhitelist/{email} {
@@ -205,8 +153,28 @@ service cloud.firestore {
     }
 
     // ============================================================
-    // 3. Laboratorium (FR-34, FR-35, FR-47, SRS-40, SRS-56)
-    // Shared admin: semua Aslab boleh CRUD seluruh lab.
+    // 3. Konfigurasi Global (konfigurasi/denda)
+    // ============================================================
+
+    match /konfigurasi/{docId} {
+      allow read: if isSignedIn();
+
+      allow create, update: if isAslab()
+        && docId == 'denda'
+        && request.resource.data.keys().hasOnly([
+          'nominalDenda', 'gracePeriodMenit', 'diperbaruiPada'
+        ])
+        && request.resource.data.nominalDenda is number
+        && request.resource.data.nominalDenda >= 0
+        && request.resource.data.gracePeriodMenit is number
+        && request.resource.data.gracePeriodMenit >= 0
+        && request.resource.data.diperbaruiPada == request.time;
+
+      allow delete: if false;
+    }
+
+    // ============================================================
+    // 4. Laboratorium (Murni entitas ruangan fisik)
     // ============================================================
 
     match /laboratorium/{labId} {
@@ -214,85 +182,109 @@ service cloud.firestore {
 
       allow create: if isAslab()
         && request.resource.data.keys().hasOnly([
-          'nama', 'mataKuliah', 'lokasi', 'latitude', 'longitude', 'radius',
-          'gracePeriodMenit', 'nominalDenda', 'aslabId', 'aslabNama',
-          'asprakIds', 'praktikanIds', 'dibuatOleh', 'dibuatPada', 'diperbaruiPada'
+          'nama', 'lokasi', 'latitude', 'longitude', 'radius',
+          'dibuatPada', 'diperbaruiPada'
         ])
-        && request.resource.data.aslabId == request.auth.uid
-        && request.resource.data.dibuatOleh == request.auth.uid
         && request.resource.data.dibuatPada == request.time
         && request.resource.data.diperbaruiPada == request.time
         && isLabValid(request.resource.data);
 
       allow update: if isAslab()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'nama', 'mataKuliah', 'lokasi', 'latitude', 'longitude', 'radius',
-          'gracePeriodMenit', 'nominalDenda', 'aslabId', 'aslabNama',
-          'asprakIds', 'praktikanIds', 'diperbaruiPada'
+          'nama', 'lokasi', 'latitude', 'longitude', 'radius', 'diperbaruiPada'
         ])
+        && request.resource.data.diperbaruiPada == request.time
         && isLabValid(request.resource.data);
 
       allow delete: if isAslab();
     }
 
     // ============================================================
-    // 4. Kelas (FR-21, FR-52, SRS-49, SRS-63)
+    // 5. Kelas (Nama kelas unik dengan slug ID deterministik)
+    // Hanya Aslab yang boleh CRUD kelas; Asprak read-only.
     // ============================================================
 
     match /kelas/{kelasId} {
       allow read: if isSignedIn();
 
-      allow create: if isLabAsprak(request.resource.data.labId)
+      allow create: if isAslab()
+        && kelasId.matches('^[a-z0-9]+(-[a-z0-9]+)*$')
         && request.resource.data.keys().hasOnly([
-          'nama', 'mataKuliah', 'labId', 'labNama', 'asprakId', 'asprakNama',
-          'asistenId', 'asistenNama', 'dibuatPada'
+          'nama', 'namaNormalized', 'dibuatPada', 'diperbaruiPada'
         ])
         && request.resource.data.dibuatPada == request.time
+        && request.resource.data.diperbaruiPada == request.time
         && isKelasValid(request.resource.data);
 
-      // Cek lab lama DAN lab baru agar Asprak tidak bisa "membajak" kelas
-      // milik lab lain dengan mengubah labId.
-      allow update: if isLabAsprak(resource.data.labId)
-        && isLabAsprak(request.resource.data.labId)
+      allow update: if isAslab()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'nama', 'mataKuliah', 'labId', 'labNama', 'asprakId', 'asprakNama',
-          'asistenId', 'asistenNama'
+          'nama', 'namaNormalized', 'diperbaruiPada'
         ])
+        && request.resource.data.diperbaruiPada == request.time
         && isKelasValid(request.resource.data);
 
-      allow delete: if isLabAsprak(resource.data.labId);
+      allow delete: if isAslab();
     }
 
     // ============================================================
-    // 5. Sesi (FR-21, FR-22, FR-52, SRS-53, SRS-63)
+    // 6. Kelas Anggota (Many-to-Many users <-> kelas)
+    // Document ID deterministik: {kelasId}_{uid}
+    // ============================================================
+
+    match /kelasAnggota/{anggotaId} {
+      allow read: if isSignedIn() && (
+        resource == null
+        || resource.data.userId == request.auth.uid
+        || isAslab()
+        || isKelasAsprak(resource.data.kelasId)
+      );
+
+      allow create: if isAslab()
+        && request.resource.data.keys().hasOnly([
+          'kelasId', 'kelasNama', 'userId', 'userNama', 'userNim',
+          'userEmail', 'peran', 'ditambahkanPada'
+        ])
+        && anggotaId == request.resource.data.kelasId + '_' + request.resource.data.userId
+        && request.resource.data.kelasId is string
+        && request.resource.data.kelasNama is string
+        && request.resource.data.kelasNama.size() > 0
+        && request.resource.data.userId is string
+        && request.resource.data.userNama is string
+        && request.resource.data.userNim is string
+        && request.resource.data.userEmail is string
+        && request.resource.data.peran in ['asprak', 'praktikan']
+        && exists(/databases/$(database)/documents/kelas/$(request.resource.data.kelasId))
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.userId))
+        && request.resource.data.ditambahkanPada == request.time;
+
+      allow update: if false;
+      allow delete: if isAslab();
+    }
+
+    // ============================================================
+    // 7. Sesi
     // ============================================================
 
     match /sesi/{sesiId} {
-      // Peta & subscribeSemuaSesi() membaca semua sesi lintas lab untuk
-      // ketiga peran (FR-39). Penulisan tetap dibatasi per lab.
       allow read: if isSignedIn();
 
       allow create: if isKelasAsprak(request.resource.data.kelasId)
         && request.resource.data.keys().hasOnly([
-          'mataKuliah', 'pertemuan', 'topik', 'kelasId', 'kelas',
-          'tanggal', 'jamMulai', 'jamSelesai', 'ruang', 'labId', 'catatan',
-          'asprakId', 'asprakNama', 'asistenId', 'asistenNama',
-          'status', 'dibuatPada'
+          'pertemuan', 'topik', 'kelasId', 'kelasNama', 'labId', 'labNama',
+          'tanggal', 'jamMulai', 'jamSelesai', 'catatan',
+          'asprakId', 'asprakNama', 'status', 'dibuatPada'
         ])
         && request.resource.data.status == 'BELUM_DIBUKA'
         && request.resource.data.dibuatPada == request.time
         && isSesiRincianValid(request.resource.data)
+        && exists(/databases/$(database)/documents/kelas/$(request.resource.data.kelasId))
         && exists(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId))
         && request.resource.data.asprakId is string
-        && request.resource.data.asprakNama is string
-        // TODO FR-52: field legacy, dihapus setelah layar asisten migrasi.
-        && request.resource.data.asistenId is string
-        && request.resource.data.asistenNama is string;
+        && request.resource.data.asprakNama is string;
 
       allow update: if isKelasAsprak(resource.data.kelasId)
         && isKelasAsprak(request.resource.data.kelasId)
         && (
-          // BELUM_DIBUKA -> DIBUKA (bukaSesi)
           (
             resource.data.status == 'BELUM_DIBUKA'
             && request.resource.data.status == 'DIBUKA'
@@ -304,7 +296,6 @@ service cloud.firestore {
             && request.resource.data.batasToleransi >= request.resource.data.acuanMulai
           )
           ||
-          // DIBUKA -> DITUTUP (tutupSesi)
           (
             resource.data.status == 'DIBUKA'
             && request.resource.data.status == 'DITUTUP'
@@ -313,26 +304,22 @@ service cloud.firestore {
             && request.resource.data.ditutupPada == request.time
           )
           ||
-          // Ubah rincian hanya selama BELUM_DIBUKA.
           (
             resource.data.status == 'BELUM_DIBUKA'
             && request.resource.data.status == 'BELUM_DIBUKA'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'mataKuliah', 'pertemuan', 'topik', 'kelasId', 'kelas',
-              'tanggal', 'jamMulai', 'jamSelesai', 'ruang', 'labId', 'catatan'
+              'pertemuan', 'topik', 'kelasId', 'kelasNama', 'labId', 'labNama',
+              'tanggal', 'jamMulai', 'jamSelesai', 'catatan'
             ])
             && isSesiRincianValid(request.resource.data)
+            && exists(/databases/$(database)/documents/kelas/$(request.resource.data.kelasId))
             && exists(/databases/$(database)/documents/laboratorium/$(request.resource.data.labId))
           )
         );
 
-      // Sesi DIBUKA/DITUTUP tidak boleh dihapus agar presensi, tagihan, dan
-      // riwayat pembayaran tetap punya referensi (FR-46, FR-52).
       allow delete: if isKelasAsprak(resource.data.kelasId)
         && resource.data.status == 'BELUM_DIBUKA';
 
-      // Kode rahasia presensi: HANYA Asprak anggota lab kelas (§6.1).
-      // Aslab sengaja tidak diberi akses baca/tulis kode.
       match /rahasia/{docId} {
         allow read: if isKelasAsprak(sesiDoc(sesiId).kelasId);
 
@@ -341,13 +328,12 @@ service cloud.firestore {
           && request.resource.data.kode is string
           && request.resource.data.kode.size() == 4;
 
-        // hapusSesi() menghapus rahasia/kode + sesi dalam satu batch.
         allow delete: if isKelasAsprak(sesiDoc(sesiId).kelasId)
           && sesiDoc(sesiId).status == 'BELUM_DIBUKA';
       }
 
       // ============================================================
-      // Presensi (FR-26, FR-37, FR-54, SRS-21, SRS-38, SRS-64, SRS-65)
+      // Presensi (+ #5 anti-bypass tagihan saat terlambat)
       // ============================================================
 
       match /presensi/{uid} {
@@ -365,14 +351,11 @@ service cloud.firestore {
             'latitude', 'longitude', 'jarakMeter', 'dalamRadius',
             'terlambat', 'menitTerlambat', 'acuanMulai', 'batasToleransi'
           ])
-          // Anggota praktikanIds lab kelas.
           && isKelasPraktikan(sesiDoc(sesiId).kelasId)
           && sesiDoc(sesiId).status == 'DIBUKA'
           && request.resource.data.kode is string
           && request.resource.data.kode
                == get(/databases/$(database)/documents/sesi/$(sesiId)/rahasia/kode).data.kode
-          // Anti manipulasi jam HP: server time dan keterlambatan dihitung
-          // terhadap snapshot batasToleransi sesi (§6.4 edge case 1).
           && request.resource.data.waktu == request.time
           && sesiDoc(sesiId).batasToleransi is timestamp
           && request.resource.data.terlambat is bool
@@ -382,7 +365,6 @@ service cloud.firestore {
           && request.resource.data.menitTerlambat >= 0
           && request.resource.data.acuanMulai is timestamp
           && request.resource.data.batasToleransi is timestamp
-          // Validasi lokasi: jarak laporan harus dalam radius lab sesi.
           && sesiDoc(sesiId).labId is string
           && request.resource.data.latitude is number
           && request.resource.data.latitude >= -90
@@ -395,44 +377,48 @@ service cloud.firestore {
           && request.resource.data.jarakMeter
                <= labDoc(sesiDoc(sesiId).labId).radius
           && request.resource.data.dalamRadius == true
-          // Proteksi silang: izin yang sudah diterima membatalkan presensi.
           && (
             !exists(/databases/$(database)/documents/izin/$(sesiId + '_' + uid))
             || get(/databases/$(database)/documents/izin/$(sesiId + '_' + uid)).data.status
                  != 'diterima'
+          )
+          // #5: presensi terlambat wajib disertai pembuatan dokumen tagihan di batch yang sama.
+          && (
+            !request.resource.data.terlambat
+            || existsAfter(/databases/$(database)/documents/tagihan/$(sesiId + '_' + uid))
           );
 
-        // Anti presensi ganda & integritas riwayat: klien tidak boleh
-        // mengubah/menghapus presensi.
         allow update, delete: if false;
       }
     }
 
     // ============================================================
-    // 6. Izin (FR-24, FR-28, FR-53, SRS-25, SRS-28, SRS-67)
+    // 8. Izin (#1 fix: resource == null || ..., ganti catatanAsprak)
     // ============================================================
 
     match /izin/{izinId} {
       allow read: if isSignedIn() && (
-        resource.data.praktikanId == request.auth.uid
+        resource == null
+        || resource.data.praktikanId == request.auth.uid
         || isAslab()
-        || isLabAsprak(resource.data.labId)
+        || isKelasAsprak(resource.data.kelasId)
       );
 
       allow create: if isPraktikan()
         && request.auth.uid == request.resource.data.praktikanId
         && izinId == request.resource.data.sesiId + '_' + request.auth.uid
-        && request.resource.data.labId == sesiDoc(request.resource.data.sesiId).labId
         && request.resource.data.kelasId == sesiDoc(request.resource.data.sesiId).kelasId
         && sesiDoc(request.resource.data.sesiId).status != 'DITUTUP'
         && !exists(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)/presensi/$(request.auth.uid))
         && isKelasPraktikan(sesiDoc(request.resource.data.sesiId).kelasId)
         && request.resource.data.keys().hasOnly([
-          'sesiId', 'kelasId', 'labId', 'praktikanId', 'praktikanNama',
-          'praktikanNim', 'asprakId', 'asprakNama', 'asistenId', 'sesiLabel',
-          'alasan', 'kategoriAI', 'skorAI', 'statusAI', 'status', 'diajukanPada'
+          'sesiId', 'kelasId', 'kelasNama', 'praktikanId', 'praktikanNama',
+          'praktikanNim', 'sesiLabel', 'alasan', 'kategoriAI', 'skorAI',
+          'statusAI', 'status', 'diajukanPada'
         ])
         && request.resource.data.sesiId is string
+        && request.resource.data.kelasId is string
+        && request.resource.data.kelasNama is string
         && request.resource.data.sesiLabel is string
         && request.resource.data.praktikanNama is string
         && request.resource.data.praktikanNim is string
@@ -449,53 +435,52 @@ service cloud.firestore {
 
       allow update: if isKelasAsprak(resource.data.kelasId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'catatanAsisten', 'diputuskanOleh', 'diputuskanPada'
+          'status', 'catatanAsprak', 'diputuskanOleh', 'diputuskanPada'
         ])
         && request.resource.data.status in ['diterima', 'ditolak']
+        && (request.resource.data.get('catatanAsprak', null) == null
+            || request.resource.data.catatanAsprak is string)
         && request.resource.data.diputuskanOleh == request.auth.uid
         && request.resource.data.diputuskanPada == request.time
-        // Proteksi silang: izin diterima ditolak bila sudah presensi.
         && (
           request.resource.data.status != 'diterima'
           || !exists(/databases/$(database)/documents/sesi/$(resource.data.sesiId)/presensi/$(resource.data.praktikanId))
         );
 
-      // Riwayat izin tidak boleh dihapus klien.
       allow delete: if false;
     }
 
     // ============================================================
-    // 7. Tagihan denda (FR-54, FR-55, SRS-65)
+    // 9. Tagihan denda (nominal dari konfigurasi/denda, relasi kelasId)
     // ============================================================
 
     match /tagihan/{tagihanId} {
       allow read: if isSignedIn() && (
-        resource.data.praktikanId == request.auth.uid
+        resource == null
+        || resource.data.praktikanId == request.auth.uid
         || isAslab()
-        || isLabAsprak(resource.data.labId)
+        || isKelasAsprak(resource.data.kelasId)
       );
 
-      // Dibuat praktikan dalam batch atomik bersama presensi.
       allow create: if isPraktikan()
         && request.auth.uid == request.resource.data.praktikanId
         && request.resource.data.presensiId == request.auth.uid
         && tagihanId == request.resource.data.sesiId + '_' + request.auth.uid
         && request.resource.data.keys().hasOnly([
-          'sesiId', 'presensiId', 'labId', 'mataKuliah', 'sesiLabel',
+          'sesiId', 'presensiId', 'kelasId', 'kelasNama', 'sesiLabel',
           'praktikanId', 'praktikanNama', 'praktikanNim', 'nominal',
           'menitTerlambat', 'status', 'orderIdTerakhir', 'tanggalTagihan',
           'dibayarPada', 'dibuatPada'
         ])
         && request.resource.data.sesiId is string
-        && request.resource.data.labId is string
-        && request.resource.data.labId == sesiDoc(request.resource.data.sesiId).labId
+        && request.resource.data.kelasId is string
+        && request.resource.data.kelasNama is string
+        && request.resource.data.kelasId == sesiDoc(request.resource.data.sesiId).kelasId
         && request.resource.data.status == 'belum_bayar'
-        // Hanya boleh dibuat bila presensi di batch yang sama terlambat.
         && getAfter(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)/presensi/$(request.auth.uid)).data.terlambat == true
         && request.resource.data.menitTerlambat
              == getAfter(/databases/$(database)/documents/sesi/$(request.resource.data.sesiId)/presensi/$(request.auth.uid)).data.menitTerlambat
-        // Nominal wajib sama dengan kebijakan lab, bukan input klien.
-        && request.resource.data.nominal == labDoc(request.resource.data.labId).nominalDenda
+        && request.resource.data.nominal == dendaConfig().nominalDenda
         && request.resource.data.nominal is number
         && request.resource.data.nominal >= 0
         && request.resource.data.menitTerlambat is number
@@ -504,18 +489,17 @@ service cloud.firestore {
         && request.resource.data.dibayarPada == null
         && request.resource.data.dibuatPada == request.time;
 
-      // Status pending/lunas/gagal hanya lewat backend Admin SDK.
       allow update, delete: if false;
     }
 
     // ============================================================
-    // 8. Pembayaran (FR-45, FR-55, FR-56, SRS-69, SRS-71)
-    // Ditulis eksklusif backend Admin SDK (melewati rules).
+    // 10. Pembayaran (eksklusif Backend Admin SDK)
     // ============================================================
 
     match /pembayaran/{orderId} {
       allow read: if isSignedIn() && (
-        resource.data.praktikanId == request.auth.uid
+        resource == null
+        || resource.data.praktikanId == request.auth.uid
         || isAslab()
       );
 
@@ -523,22 +507,19 @@ service cloud.firestore {
     }
 
     // ============================================================
-    // 9. Notifikasi (FR-40, FR-54, FR-57, SRS-44, SRS-72)
+    // 11. Notifikasi
     // ============================================================
 
     match /notifikasi/{notifId} {
       allow read: if isSignedIn() && resource.data.targetUid == request.auth.uid;
 
       allow create: if isNotifPayloadValid(request.resource.data) && (
-        // Asprak: buka sesi, ubah jadwal, putusan izin.
         (
           isAsprak()
           && request.resource.data.tipe
                in ['SESI_DIBUKA', 'JADWAL_DIUBAH', 'IZIN_DIPUTUSKAN']
         )
         ||
-        // Praktikan: hanya tagihan denda miliknya sendiri, ditulis dalam
-        // batch yang sama dengan tagihan + presensi.
         (
           isPraktikan()
           && request.resource.data.tipe == 'TAGIHAN_DENDA_BARU'
@@ -550,7 +531,6 @@ service cloud.firestore {
         )
       );
 
-      // PEMBAYARAN_BERHASIL / PEMBAYARAN_GAGAL ditulis backend Admin SDK.
       allow update, delete: if false;
     }
   }

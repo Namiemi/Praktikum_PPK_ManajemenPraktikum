@@ -195,7 +195,7 @@ function FilterJadwalModalContent({
           </View>
 
           <ChipFilterRow
-            label="Mata Kuliah"
+            label="Kelas"
             items={options.mataKuliahList}
             selectedValue={draft.mataKuliah}
             onSelect={(val) => updateDraft('mataKuliah', val)}

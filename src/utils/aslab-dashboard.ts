@@ -1,17 +1,18 @@
 /**
  * @file aslab-dashboard.ts
  * @description Utilitas kalkulasi murni Dashboard Keberlangsungan & Keuangan
- * Laboratorium Aslab berdasarkan filter Hari / Minggu / Bulan (FR-51).
+ * Aslab berdasarkan filter Hari / Minggu / Bulan (skema v2).
  */
 
 import type {
+  Kelas,
+  KelasAnggota,
   Laboratorium,
   SesiPraktikum,
   StatusPembayaran,
   StatusTagihan,
   TagihanDenda,
   TransaksiPembayaran,
-  User,
 } from '@/types';
 import { type AktivitasLab, getAktivitasLab } from '@/utils/aktivitas-lab';
 
@@ -27,7 +28,8 @@ export interface StatusLabItem {
 export interface ItemKeuanganDashboard {
   id: string;
   sesiLabel: string;
-  namaLab: string;
+  kelasId: string;
+  kelasNama: string;
   praktikanNama: string;
   praktikanNim: string;
   nominal: number;
@@ -50,11 +52,6 @@ function geserHari(base: Date, deltaHari: number): Date {
   return hasil;
 }
 
-/**
- * Memeriksa apakah tanggal `YYYY-MM-DD` berada dalam rentang filter dashboard.
- * - `arah === 'maju'`: jadwal berlangsung & akan datang (hari ini .. +6 hari)
- * - `arah === 'mundur'`: riwayat kegiatan & keuangan (6 hari lalu .. hari ini)
- */
 export function dalamRentangPeriode(
   tanggalIso: string | undefined,
   periode: PeriodeDashboard,
@@ -117,24 +114,28 @@ function tanggalDariTagihan(t: TagihanDenda): {
 export function hitungDataDashboardAslab(params: {
   periode: PeriodeDashboard;
   laboratoriumList: readonly Laboratorium[];
+  kelasList: readonly Kelas[];
+  kelasAnggotaList: readonly KelasAnggota[];
   semuaSesiList: readonly SesiPraktikum[];
-  praktikanList: readonly User[];
   tagihanList: readonly TagihanDenda[];
   pembayaranList: readonly TransaksiPembayaran[];
+  kelasIdFilter?: string | null;
   sekarang?: Date;
 }) {
   const {
     periode,
     laboratoriumList,
+    kelasList,
+    kelasAnggotaList,
     semuaSesiList,
-    praktikanList,
     tagihanList,
     pembayaranList,
+    kelasIdFilter = null,
     sekarang = new Date(),
   } = params;
 
   const hariIni = formatTanggalIsoLokal(sekarang);
-  const labNamaMap = new Map(laboratoriumList.map((l) => [l.id, l.nama]));
+  const kelasNamaMap = new Map(kelasList.map((k) => [k.id, k.nama]));
   const sesiArray = [...semuaSesiList];
 
   const statusLabList: StatusLabItem[] = laboratoriumList.map((lab) => {
@@ -184,22 +185,26 @@ export function hitungDataDashboardAslab(params: {
       `${b.tanggal}-${b.jamMulai}`.localeCompare(`${a.tanggal}-${a.jamMulai}`)
     );
 
-  const pembayaranPeriode = pembayaranList.filter((p) =>
-    dalamRentangPeriode(
-      tanggalDariPembayaran(p).tanggal,
-      periode,
-      'mundur',
-      sekarang
-    )
+  const pembayaranPeriode = pembayaranList.filter(
+    (p) =>
+      (!kelasIdFilter || p.kelasId === kelasIdFilter) &&
+      dalamRentangPeriode(
+        tanggalDariPembayaran(p).tanggal,
+        periode,
+        'mundur',
+        sekarang
+      )
   );
 
-  const tagihanPeriode = tagihanList.filter((t) =>
-    dalamRentangPeriode(
-      tanggalDariTagihan(t).tanggal,
-      periode,
-      'mundur',
-      sekarang
-    )
+  const tagihanPeriode = tagihanList.filter(
+    (t) =>
+      (!kelasIdFilter || t.kelasId === kelasIdFilter) &&
+      dalamRentangPeriode(
+        tanggalDariTagihan(t).tanggal,
+        periode,
+        'mundur',
+        sekarang
+      )
   );
 
   const totalDendaTerkumpul = pembayaranPeriode
@@ -225,7 +230,8 @@ export function hitungDataDashboardAslab(params: {
     return {
       id: `pay-${p.orderId}`,
       sesiLabel: p.sesiLabel,
-      namaLab: labNamaMap.get(p.labId) ?? '-',
+      kelasId: p.kelasId,
+      kelasNama: p.kelasNama || kelasNamaMap.get(p.kelasId) || '-',
       praktikanNama: p.praktikanNama,
       praktikanNim: p.praktikanNim,
       nominal: p.nominal,
@@ -243,7 +249,8 @@ export function hitungDataDashboardAslab(params: {
       return {
         id: `tag-${t.id}`,
         sesiLabel: t.sesiLabel,
-        namaLab: labNamaMap.get(t.labId) ?? '-',
+        kelasId: t.kelasId,
+        kelasNama: t.kelasNama || kelasNamaMap.get(t.kelasId) || '-',
         praktikanNama: t.praktikanNama,
         praktikanNim: t.praktikanNim,
         nominal: t.nominal,
@@ -257,9 +264,16 @@ export function hitungDataDashboardAslab(params: {
     (a, b) => b.urutanMs - a.urutanMs || b.tanggal.localeCompare(a.tanggal)
   );
 
+  const praktikanUnikCount = new Set(
+    kelasAnggotaList
+      .filter((a) => a.peran === 'praktikan')
+      .map((a) => a.userId)
+  ).size;
+
   return {
     totalLab: laboratoriumList.length,
-    totalPraktikan: praktikanList.length,
+    totalKelas: kelasList.length,
+    totalPraktikan: praktikanUnikCount,
     totalDendaTerkumpul,
     totalTagihanBelumLunas,
     jumlahTagihanBelumLunas: tagihanBelumLunas.length,

@@ -46,8 +46,7 @@ export default function DetailSesiScreen() {
     );
   }
 
-  const isAsisten =
-    currentUser?.peran === 'asprak' || currentUser?.peran === 'asisten';
+  const isAsisten = currentUser?.peran === 'asprak';
 
   return (
     <ScrollView
@@ -61,7 +60,7 @@ export default function DetailSesiScreen() {
       <View style={styles.headerCard}>
         <View style={styles.headerTop}>
           <Text style={styles.mataKuliah} numberOfLines={2}>
-            {sesi.mataKuliah}
+            {sesi.kelasNama}
           </Text>
           <StatusBadge status={BADGE_STATUS[sesi.status]} />
         </View>
@@ -75,7 +74,7 @@ export default function DetailSesiScreen() {
         <View style={styles.infoList}>
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Kelas</Text>
-            <Text style={styles.infoValue}>Kelas {sesi.kelas}</Text>
+            <Text style={styles.infoValue}>{sesi.kelasNama}</Text>
           </View>
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Tanggal</Text>
@@ -89,13 +88,11 @@ export default function DetailSesiScreen() {
           </View>
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Ruang</Text>
-            <Text style={styles.infoValue}>{sesi.ruang}</Text>
+            <Text style={styles.infoValue}>{sesi.labNama}</Text>
           </View>
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Asprak</Text>
-            <Text style={styles.infoValue}>
-              {sesi.asprakNama || sesi.asistenNama}
-            </Text>
+            <Text style={styles.infoValue}>{sesi.asprakNama}</Text>
           </View>
 
           {sesi.jamBuka && (

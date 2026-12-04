@@ -59,11 +59,11 @@ export default function PetaAslabScreen() {
         pointerEvents="box-none"
       >
         <View style={styles.judulCard} pointerEvents="none">
-          <Text style={styles.judul}>Peta Laboratorium</Text>
+          <Text style={styles.judul}>Peta Ruangan Lab</Text>
           <Text style={styles.subjudul}>
             {laboratoriumList.length
-              ? 'Ketuk marker laboratorium untuk melihat aktivitas praktikum.'
-              : 'Belum ada data laboratorium.'}
+              ? 'Ketuk marker ruangan untuk melihat aktivitas praktikum.'
+              : 'Belum ada data ruangan laboratorium.'}
           </Text>
         </View>
         {banner ? <View style={styles.banner}>{banner}</View> : null}
@@ -81,17 +81,8 @@ export default function PetaAslabScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FDFBF7',
-  },
-  overlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    padding: 16,
-  },
+  container: { flex: 1, backgroundColor: '#FDFBF7' },
+  overlay: { position: 'absolute', top: 0, left: 0, right: 0, padding: 16 },
   judulCard: {
     backgroundColor: 'rgba(253, 251, 247, 0.95)',
     borderRadius: 14,
@@ -100,17 +91,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-  judul: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#1C281C',
-  },
-  subjudul: {
-    fontSize: 12,
-    color: '#5A6B5A',
-    marginTop: 2,
-  },
-  banner: {
-    marginTop: 10,
-  },
+  judul: { fontSize: 16, fontWeight: '700', color: '#1C281C' },
+  subjudul: { fontSize: 12, color: '#5A6B5A', marginTop: 2 },
+  banner: { marginTop: 10 },
 });

@@ -15,7 +15,7 @@ export const RENTANG_JAM: Record<RentangJam, { label: string; dari: string; samp
 };
 
 export interface KriteriaFilterSesi {
-  /** Dicocokkan ke mata kuliah, topik, dan ruangan (tidak peka huruf besar) */
+  /** Dicocokkan ke kelas, topik, dan ruangan lab (tidak peka huruf besar) */
   kataKunci: string;
   mataKuliah: string | null;
   /** Tanggal YYYY-MM-DD */
@@ -43,13 +43,13 @@ export function filterSesi(
   return sesiList.filter((sesi) => {
     if (
       kunci &&
-      ![sesi.mataKuliah, sesi.topik, sesi.ruang].some((teks) =>
+      ![sesi.kelasNama, sesi.topik, sesi.labNama].some((teks) =>
         (teks ?? '').toLowerCase().includes(kunci)
       )
     ) {
       return false;
     }
-    if (kriteria.mataKuliah && sesi.mataKuliah !== kriteria.mataKuliah) return false;
+    if (kriteria.mataKuliah && sesi.kelasNama !== kriteria.mataKuliah) return false;
     if (kriteria.tanggal && sesi.tanggal !== kriteria.tanggal) return false;
     if (rentang && (sesi.jamMulai < rentang.dari || sesi.jamMulai > rentang.sampai)) {
       return false;

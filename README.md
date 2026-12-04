@@ -57,16 +57,18 @@ Detail lengkap tiap field dan Security Rules tersedia di [docs/sprints/sprint-4.
 
 | Koleksi | Deskripsi Singkat |
 | --- | --- |
-| `users/{uid}` | Identitas pengguna (`nama`, `nim` 14 digit, `email`, `peran`: `aslab` \| `asprak` \| `praktikan`, `labIds[]`, `fcmToken`) |
+| `users/{uid}` | Identitas pengguna (`nama`, `nim` 14 digit, `email`, `peran`: `aslab` \| `asprak` \| `praktikan`, `fcmToken`, `dibuatPada`) |
 | `roleWhitelist/{email}` | Daftar email yang diizinkan mendaftar sebagai `aslab` atau `asprak` |
-| `laboratorium/{labId}` | Unit lab per mata kuliah: lokasi, koordinat, radius, `gracePeriodMenit`, `nominalDenda`, `aslabId`, `asprakIds[]`, `praktikanIds[]` |
-| `kelas/{kelasId}` | Kelas praktikum di bawah `kelas.labId` (tanpa tambah peserta manual — peserta otomatis dari `lab.praktikanIds`) |
-| `sesi/{sesiId}` | Jadwal & status sesi per `kelasId` dengan 1 `sesi.labId` (ruang pelaksanaan), `pertemuan` otomatis `count+1`, durasi 30–240 menit, `acuanMulai`, `batasToleransi` |
-| `sesi/{sesiId}/rahasia/kode` | Kode presensi 4 digit (hanya dapat dibaca Asprak anggota lab kelas terkait) |
-| `sesi/{sesiId}/presensi/{uid}` | Catatan hadir per praktikan (ID = `uid`, koordinat, jarak, `terlambat`, `menitTerlambat`) |
-| `izin/{sesiId}_{uid}` | Pengajuan izin praktikan + hasil klasifikasi AI + keputusan Asprak (*excused absence*, bebas denda) |
-| `tagihan/{sesiId}_{uid}` | Tagihan denda keterlambatan (maksimal 1 per kejadian; status `belum_bayar`/`pending`/`lunas`/`gagal` diverifikasi backend) |
-| `pembayaran/{orderId}` | Riwayat transaksi pembayaran Midtrans Sandbox (dikelola eksklusif oleh `backend/` Admin SDK) |
+| `konfigurasi/denda` | Pengaturan global denda keterlambatan (`nominalDenda`, `gracePeriodMenit`, `diperbaruiPada`) dikelola Aslab |
+| `laboratorium/{labId}` | Ruangan fisik lab murni (`nama`, `lokasi`, `latitude`, `longitude`, `radius >= 1`, `dibuatPada`, `diperbaruiPada`) dikelola Aslab |
+| `kelas/{kelasId}` | Kelas praktikum unik ber-slug deterministik (mis. `basis-data-b01`, field `nama`, `namaNormalized`) dikelola Aslab |
+| `kelasAnggota/{kelasId}_{uid}` | Relasi Many-to-Many Asprak & Praktikan per kelas (`kelasId`, `kelasNama`, `userId`, `userNama`, `userNim`, `userEmail`, `peran`) dikelola Aslab |
+| `sesi/{sesiId}` | Jadwal & status sesi per `kelasId` + `kelasNama` dan `labId` + `labNama`, `pertemuan` otomatis `count+1`, durasi 30–240 menit, `acuanMulai`, `batasToleransi`, `asprakId`, `asprakNama` |
+| `sesi/{sesiId}/rahasia/kode` | Kode presensi 4 digit (hanya dapat dibaca/ditulis Asprak anggota `kelasAnggota` kelas terkait) |
+| `sesi/{sesiId}/presensi/{uid}` | Catatan hadir per praktikan (ID = `uid`, koordinat, jarak, `terlambat`, `menitTerlambat`, proteksi `existsAfter(tagihan)`) |
+| `izin/{sesiId}_{uid}` | Pengajuan izin praktikan per `kelasId`/`kelasNama` + hasil klasifikasi AI + keputusan & `catatanAsprak` (*excused absence*, bebas denda) |
+| `tagihan/{sesiId}_{uid}` | Tagihan denda keterlambatan per `kelasId`/`kelasNama` (maksimal 1 per kejadian; status `belum_bayar`/`pending`/`lunas`/`gagal` diverifikasi backend) |
+| `pembayaran/{orderId}` | Riwayat transaksi pembayaran Midtrans Sandbox per `kelasId`/`kelasNama` (dikelola eksklusif oleh `backend/` Admin SDK) |
 | `notifikasi/{notifId}` | Event notifikasi kegiatan praktikum, tagihan denda baru, serta status pembayaran berhasil/gagal |
 
 ---

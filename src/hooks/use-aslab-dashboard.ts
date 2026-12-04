@@ -1,7 +1,6 @@
 /**
  * @file use-aslab-dashboard.ts
- * @description Hook SoC untuk Dashboard Keberlangsungan & Keuangan Laboratorium Aslab
- * dengan filter Hari / Minggu / Bulan (FR-51, SRS-61, SRS-62).
+ * @description Hook SoC untuk Dashboard Keberlangsungan & Keuangan Aslab v2.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -26,8 +25,9 @@ export function useAslabDashboard() {
   const {
     currentUser,
     laboratoriumList,
+    kelasList,
+    kelasAnggotaList,
     semuaSesiList,
-    praktikanList,
     tagihanList,
     pembayaranList,
     loading,
@@ -36,6 +36,7 @@ export function useAslabDashboard() {
   } = usePraktikum();
 
   const [periode, setPeriode] = useState<PeriodeDashboard>('hari');
+  const [kelasIdFilter, setKelasIdFilter] = useState<string | null>(null);
   const [sekarang, setSekarang] = useState(() => new Date());
 
   useEffect(() => {
@@ -48,19 +49,23 @@ export function useAslabDashboard() {
       hitungDataDashboardAslab({
         periode,
         laboratoriumList,
+        kelasList,
+        kelasAnggotaList,
         semuaSesiList,
-        praktikanList,
         tagihanList,
         pembayaranList,
+        kelasIdFilter,
         sekarang,
       }),
     [
       periode,
       laboratoriumList,
+      kelasList,
+      kelasAnggotaList,
       semuaSesiList,
-      praktikanList,
       tagihanList,
       pembayaranList,
+      kelasIdFilter,
       sekarang,
     ]
   );
@@ -76,6 +81,9 @@ export function useAslabDashboard() {
     retry,
     periode,
     setPeriode,
+    kelasIdFilter,
+    setKelasIdFilter,
+    kelasList,
     laboratoriumList,
     ...ringkasan,
     jadwalPagination,

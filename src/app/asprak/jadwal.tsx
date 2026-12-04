@@ -197,7 +197,7 @@ export default function JadwalAsprakScreen() {
         title="Hapus Sesi Praktikum?"
         message={
           deletingSesi
-            ? `Hapus '${deletingSesi.mataKuliah} - Kelas ${deletingSesi.kelas}' (Pertemuan ${deletingSesi.pertemuan})? Sesi belum pernah dibuka, jadi belum ada presensi yang terhapus.`
+            ? `Hapus '${deletingSesi.kelasNama}' (Pertemuan ${deletingSesi.pertemuan})? Sesi belum pernah dibuka, jadi belum ada presensi yang terhapus.`
             : ''
         }
         confirmText="Ya, Hapus"

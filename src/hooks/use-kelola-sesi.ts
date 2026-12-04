@@ -23,7 +23,7 @@ export function useKelolaSesi() {
     sesiList,
     kelasList,
     laboratoriumList,
-    praktikanList,
+    kelasAnggotaList,
     loading,
     error,
     retry,
@@ -39,8 +39,7 @@ export function useKelolaSesi() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   // ponytail: derived state langsung tanpa sinkronisasi useEffect
-  // Sesi sudah dibatasi ke laboratorium tugas Asprak oleh PraktikumProvider (labIds),
-  // sehingga beberapa Asprak dalam satu lab melihat jadwal yang sama.
+  // Sesi sudah dibatasi ke kelas yang diampu Asprak oleh PraktikumProvider.
   const sesiMilikAsisten = [...sesiList].sort(bandingkanSesiJadwal);
 
   const filterOptions = extractJadwalFilterOptions(sesiMilikAsisten);
@@ -87,7 +86,7 @@ export function useKelolaSesi() {
     try {
       if (editingSesi) {
         await ubahSesi(editingSesi.id, input);
-        void kirimNotifJadwalDiubah(editingSesi, input, praktikanList);
+        void kirimNotifJadwalDiubah(editingSesi, input, kelasAnggotaList);
       } else {
         await tambahSesi(input, currentUser);
       }

@@ -1,116 +1,61 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { usePraktikum } from '@/context/praktikum-context';
-import { hapusKelas, tambahKelas, ubahKelas } from '@/services';
-import { Kelas, KelasInput } from '@/types';
-import { getErrorMessage } from '@/utils/errors';
+import { Kelas, KelasAnggota } from '@/types';
+
+export interface KelasAnggotaRingkas {
+  praktikan: KelasAnggota[];
+  asprak: KelasAnggota[];
+}
 
 /**
- * Custom hook CRUD kelas Asprak (FR-21, FR-52). Peserta kelas tidak lagi diatur
- * Asprak; jumlah peserta mengikuti `laboratorium.praktikanIds` yang dikelola Aslab.
+ * Custom hook read-only daftar kelas Asprak (FR-21, FR-52).
+ * Pengelolaan kelas dan keanggotaan dipusatkan pada Aslab; Asprak hanya melihat
+ * kelas yang diampu dan daftar pesertanya.
  */
 export function useKelolaKelas() {
-  const { currentUser, kelasList, laboratoriumList, loading, error, retry } =
-    usePraktikum();
+  const {
+    currentUser,
+    kelasList,
+    kelasAnggotaList,
+    loading,
+    error,
+    retry,
+  } = usePraktikum();
 
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingKelas, setEditingKelas] = useState<Kelas | null>(null);
-  const [deletingKelas, setDeletingKelas] = useState<Kelas | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [selectedKelasId, setSelectedKelasId] = useState<string | null>(null);
 
-  // Laboratorium tempat Asprak aktif ditugaskan oleh Aslab.
-  const labTugas = laboratoriumList.filter(
-    (lab) =>
-      !!currentUser &&
-      ((lab.asprakIds ?? []).includes(currentUser.id) ||
-        (currentUser.labIds ?? []).includes(lab.id))
+  const anggotaPerKelas = useMemo(() => {
+    const map = new Map<string, KelasAnggotaRingkas>();
+    for (const item of kelasAnggotaList) {
+      const existing = map.get(item.kelasId) ?? { praktikan: [], asprak: [] };
+      if (item.peran === 'praktikan') {
+        existing.praktikan.push(item);
+      } else {
+        existing.asprak.push(item);
+      }
+      map.set(item.kelasId, existing);
+    }
+    return map;
+  }, [kelasAnggotaList]);
+
+  const selectedKelas: Kelas | null = useMemo(
+    () => kelasList.find((k) => k.id === selectedKelasId) ?? null,
+    [kelasList, selectedKelasId]
   );
 
-  const getJumlahPeserta = (kelas: Kelas) =>
-    laboratoriumList.find((lab) => lab.id === kelas.labId)?.praktikanIds?.length ?? 0;
-
-  const handleOpenTambah = () => {
-    setActionError(null);
-    setEditingKelas(null);
-    setFormOpen(true);
-  };
-
-  const handleOpenUbah = (kelas: Kelas) => {
-    setActionError(null);
-    setEditingKelas(kelas);
-    setFormOpen(true);
-  };
-
-  const handleCloseForm = () => {
-    setFormOpen(false);
-    setEditingKelas(null);
-    setActionError(null);
-  };
-
-  const handleSimpanKelas = async (input: KelasInput): Promise<boolean> => {
-    if (!currentUser) return false;
-    setSubmitting(true);
-    setActionError(null);
-    try {
-      if (editingKelas) {
-        await ubahKelas(editingKelas.id, input);
-      } else {
-        await tambahKelas(input, currentUser);
-      }
-      setFormOpen(false);
-      setEditingKelas(null);
-      return true;
-    } catch (err) {
-      setActionError(getErrorMessage(err, 'Gagal menyimpan data kelas.'));
-      return false;
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleRequestHapus = (kelas: Kelas) => {
-    setActionError(null);
-    setDeletingKelas(kelas);
-  };
-
-  const handleCancelHapus = () => {
-    setDeletingKelas(null);
-  };
-
-  const handleConfirmHapus = async () => {
-    if (!deletingKelas) return;
-    setSubmitting(true);
-    setActionError(null);
-    try {
-      await hapusKelas(deletingKelas.id);
-      setDeletingKelas(null);
-    } catch (err) {
-      setActionError(getErrorMessage(err, 'Gagal menghapus kelas.'));
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const getAnggotaByKelas = (kelasId: string): KelasAnggotaRingkas =>
+    anggotaPerKelas.get(kelasId) ?? { praktikan: [], asprak: [] };
 
   return {
     currentUser,
     kelasList,
-    labTugas,
+    selectedKelas,
+    selectedKelasId,
+    setSelectedKelasId,
+    getAnggotaByKelas,
     loading,
     error,
     retry,
-    formOpen,
-    editingKelas,
-    deletingKelas,
-    submitting,
-    actionError,
-    getJumlahPeserta,
-    handleOpenTambah,
-    handleOpenUbah,
-    handleCloseForm,
-    handleSimpanKelas,
-    handleRequestHapus,
-    handleCancelHapus,
-    handleConfirmHapus,
   };
 }

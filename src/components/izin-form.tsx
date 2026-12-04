@@ -77,8 +77,8 @@ export function IzinForm({ sesiPilihan, sesiIdAwal, onSuccess }: IzinFormProps) 
         placeholder="Pilih sesi yang ingin diajukan izin"
         opsi={sesiPilihan.map((sesi) => ({
           value: sesi.id,
-          label: `${sesi.mataKuliah} · Pertemuan ${sesi.pertemuan}`,
-          deskripsi: `Kelas ${sesi.kelas} · ${formatDateIndo(sesi.tanggal)} · ${sesi.jamMulai} - ${sesi.jamSelesai} WIB`,
+          label: `${sesi.kelasNama} · Pertemuan ${sesi.pertemuan}`,
+          deskripsi: `${sesi.labNama} · ${formatDateIndo(sesi.tanggal)} · ${sesi.jamMulai} - ${sesi.jamSelesai} WIB`,
         }))}
         value={sesiId}
         onChange={(id) => {
@@ -144,7 +144,7 @@ export function IzinForm({ sesiPilihan, sesiIdAwal, onSuccess }: IzinFormProps) 
         title="Ajukan Izin?"
         message={
           sesiTerpilih
-            ? `Izin untuk ${sesiTerpilih.mataKuliah} pertemuan ${sesiTerpilih.pertemuan} hanya bisa diajukan satu kali dan tidak dapat diubah.`
+            ? `Izin untuk ${sesiTerpilih.kelasNama} pertemuan ${sesiTerpilih.pertemuan} hanya bisa diajukan satu kali dan tidak dapat diubah.`
             : ''
         }
         confirmText="Ya, Ajukan"

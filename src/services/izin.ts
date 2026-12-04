@@ -1,7 +1,6 @@
 /**
  * @file izin.ts
- * @description Service pengajuan izin praktikan dan persetujuan izin oleh Asprak
- * (FR-17, FR-24, FR-28, FR-42).
+ * @description Service pengajuan izin praktikan dan persetujuan izin oleh Asprak v2.
  */
 
 import {
@@ -18,43 +17,38 @@ import {
 
 import { db } from '@/lib/firebase';
 import { HasilAI, Izin, SesiPraktikum, StatusAI, StatusIzin, User } from '@/types';
+import {
+  asDate,
+  asOptionalString,
+  asRecord,
+  asString,
+  chunkItems,
+  type DocRecord,
+  subscribeChunkedQueries,
+} from './firestore-helpers';
 
-/** Batas nilai `in` Firestore. */
-const BATAS_QUERY_IN = 10;
+// Batasi `in` pada `izin` ke 10 agar evaluasi rules `isKelasAsprak()` tetap aman.
+const BATAS_QUERY_IN_RULES = 10;
 
-function keTanggal(nilai: unknown): Date | undefined {
-  return nilai && typeof (nilai as { toDate?: unknown }).toDate === 'function'
-    ? (nilai as { toDate: () => Date }).toDate()
-    : undefined;
-}
-
-function mapDocToIzin(id: string, data: any): Izin {
-  const diajukanDate = keTanggal(data.diajukanPada);
-  const diputuskanDate = keTanggal(data.diputuskanPada);
-  const asprakId = data.asprakId ?? data.asistenId ?? '';
-
+function mapDocToIzin(id: string, data: DocRecord): Izin {
   return {
     id,
-    sesiId: data.sesiId ?? '',
-    praktikanId: data.praktikanId ?? '',
-    praktikanNama: data.praktikanNama ?? '',
-    praktikanNim: data.praktikanNim ?? '',
-    kelasId: data.kelasId ?? undefined,
-    labId: data.labId ?? undefined,
-    asprakId: data.asprakId ?? undefined,
-    asprakNama: data.asprakNama ?? undefined,
-    // TODO FR-52: hapus alias legacy.
-    asistenId: asprakId,
-    sesiLabel: data.sesiLabel ?? '',
-    alasan: data.alasan ?? '',
-    kategoriAI: data.kategoriAI ?? null,
-    skorAI: data.skorAI ?? null,
-    statusAI: (data.statusAI as StatusAI) || 'gagal',
-    status: (data.status as StatusIzin) || 'menunggu',
-    catatanAsisten: data.catatanAsisten ?? undefined,
-    diajukanPada: diajukanDate,
-    diputuskanOleh: data.diputuskanOleh ?? undefined,
-    diputuskanPada: diputuskanDate,
+    sesiId: asString(data.sesiId),
+    kelasId: asString(data.kelasId),
+    kelasNama: asString(data.kelasNama),
+    praktikanId: asString(data.praktikanId),
+    praktikanNama: asString(data.praktikanNama),
+    praktikanNim: asString(data.praktikanNim),
+    sesiLabel: asString(data.sesiLabel),
+    alasan: asString(data.alasan),
+    kategoriAI: typeof data.kategoriAI === 'string' ? data.kategoriAI : null,
+    skorAI: typeof data.skorAI === 'number' ? data.skorAI : null,
+    statusAI: (asString(data.statusAI, 'gagal') as StatusAI) || 'gagal',
+    status: (asString(data.status, 'menunggu') as StatusIzin) || 'menunggu',
+    catatanAsprak: asOptionalString(data.catatanAsprak),
+    diajukanPada: asDate(data.diajukanPada),
+    diputuskanOleh: asOptionalString(data.diputuskanOleh),
+    diputuskanPada: asDate(data.diputuskanPada),
   };
 }
 
@@ -74,7 +68,9 @@ function subscribeIzinQuery(
     q,
     (snapshot) => {
       const list: Izin[] = [];
-      snapshot.forEach((d) => list.push(mapDocToIzin(d.id, d.data())));
+      snapshot.forEach((docSnap) => {
+        list.push(mapDocToIzin(docSnap.id, asRecord(docSnap.data())));
+      });
       callback(urutkanIzinTerbaru(list));
     },
     (err) => {
@@ -84,8 +80,7 @@ function subscribeIzinQuery(
 }
 
 /**
- * Berlangganan daftar seluruh izin yang diajukan oleh seorang praktikan.
- * Tetap tampil meski praktikan pindah lab karena di-query lewat `praktikanId`.
+ * Berlangganan seluruh izin yang diajukan oleh seorang praktikan.
  */
 export function subscribeIzinPraktikan(
   uid: string,
@@ -100,7 +95,7 @@ export function subscribeIzinPraktikan(
 }
 
 /**
- * Berlangganan seluruh izin (Aslab shared admin, FR-51).
+ * Berlangganan seluruh izin (Aslab shared admin).
  */
 export function subscribeSemuaIzin(
   callback: (izinList: Izin[]) => void,
@@ -110,53 +105,33 @@ export function subscribeSemuaIzin(
 }
 
 /**
- * Berlangganan izin pada laboratorium-laboratorium Asprak (FR-42).
- * Guard `labIds` kosong tidak menyentuh Firestore.
+ * Berlangganan izin pada kelas-kelas yang diampu Asprak.
  */
-export function subscribeIzinByLabIds(
-  labIds: readonly string[],
+export function subscribeIzinByKelasIds(
+  kelasIds: readonly string[],
   callback: (izinList: Izin[]) => void,
   onError?: (err: unknown) => void
 ): () => void {
-  if (labIds.length === 0) {
+  const chunks = chunkItems(kelasIds, BATAS_QUERY_IN_RULES);
+  if (chunks.length === 0) {
     callback([]);
     return () => {};
   }
 
-  if (labIds.length > BATAS_QUERY_IN) {
-    return subscribeSemuaIzin(
-      (list) => callback(list.filter((i) => i.labId && labIds.includes(i.labId))),
-      onError
-    );
-  }
-
-  return subscribeIzinQuery(
-    query(collection(db, 'izin'), where('labId', 'in', [...labIds])),
+  const queries = chunks.map((chunk) =>
+    query(collection(db, 'izin'), where('kelasId', 'in', chunk))
+  );
+  return subscribeChunkedQueries(
+    queries,
+    mapDocToIzin,
+    urutkanIzinTerbaru,
     callback,
     onError
   );
 }
 
 /**
- * @deprecated Sprint 4 memakai `subscribeIzinByLabIds`.
- * TODO FR-52: hapus setelah layar asisten migrasi.
- */
-export function subscribeIzinAsisten(
-  asistenId: string,
-  callback: (izinList: Izin[]) => void,
-  onError?: (err: unknown) => void
-): () => void {
-  return subscribeIzinQuery(
-    query(collection(db, 'izin'), where('asistenId', '==', asistenId)),
-    callback,
-    onError
-  );
-}
-
-/**
- * Mengajukan izin praktikan untuk suatu sesi praktikum.
- * Dokumen disimpan dengan ID `{sesiId}_{praktikanId}` agar satu praktikan hanya
- * memiliki satu pengajuan izin per sesi.
+ * Mengajukan izin praktikan untuk suatu sesi praktikum (`izin/{sesiId}_{uid}`).
  */
 export async function ajukanIzin(
   sesi: SesiPraktikum,
@@ -165,20 +140,15 @@ export async function ajukanIzin(
   hasilAI?: HasilAI
 ): Promise<Izin> {
   const id = `${sesi.id}_${user.id}`;
-  const sesiLabel = `${sesi.mataKuliah} · Pertemuan ${sesi.pertemuan}`;
-  const asprakId = sesi.asprakId ?? sesi.asistenId;
+  const sesiLabel = `${sesi.kelasNama} · Pertemuan ${sesi.pertemuan}`;
 
   await setDoc(doc(db, 'izin', id), {
     sesiId: sesi.id,
     kelasId: sesi.kelasId,
-    labId: sesi.labId ?? null,
+    kelasNama: sesi.kelasNama,
     praktikanId: user.id,
     praktikanNama: user.nama,
     praktikanNim: user.nim,
-    asprakId,
-    asprakNama: sesi.asprakNama ?? sesi.asistenNama,
-    // TODO FR-52: hapus duplikasi field legacy.
-    asistenId: asprakId,
     sesiLabel,
     alasan: alasan.trim(),
     kategoriAI: hasilAI?.kategoriAI ?? null,
@@ -191,14 +161,11 @@ export async function ajukanIzin(
   return {
     id,
     sesiId: sesi.id,
+    kelasId: sesi.kelasId,
+    kelasNama: sesi.kelasNama,
     praktikanId: user.id,
     praktikanNama: user.nama,
     praktikanNim: user.nim,
-    kelasId: sesi.kelasId,
-    labId: sesi.labId ?? undefined,
-    asprakId: sesi.asprakId ?? undefined,
-    asprakNama: sesi.asprakNama ?? undefined,
-    asistenId: asprakId,
     sesiLabel,
     alasan: alasan.trim(),
     kategoriAI: hasilAI?.kategoriAI ?? null,
@@ -211,8 +178,6 @@ export async function ajukanIzin(
 
 /**
  * Memutuskan status pengajuan izin (Diterima / Ditolak) oleh Asprak.
- * Izin `diterima` ditolak bila praktikan sudah tercatat presensi pada sesi tersebut
- * (SRS edge case 5).
  */
 export async function putuskanIzin(
   izinId: string,
@@ -227,9 +192,9 @@ export async function putuskanIzin(
     if (!izinSnap.exists()) {
       throw new Error('Data pengajuan izin tidak ditemukan.');
     }
-    const data = izinSnap.data() ?? {};
-    const sesiId = data.sesiId as string | undefined;
-    const praktikanId = data.praktikanId as string | undefined;
+    const data = asRecord(izinSnap.data());
+    const sesiId = asOptionalString(data.sesiId);
+    const praktikanId = asOptionalString(data.praktikanId);
     if (sesiId && praktikanId) {
       const presensiSnap = await getDoc(
         doc(db, 'sesi', sesiId, 'presensi', praktikanId)
@@ -244,7 +209,7 @@ export async function putuskanIzin(
 
   await updateDoc(ref, {
     status: keputusan,
-    catatanAsisten: catatan ? catatan.trim() : null,
+    catatanAsprak: catatan ? catatan.trim() : null,
     diputuskanOleh: asprakId,
     diputuskanPada: serverTimestamp(),
   });

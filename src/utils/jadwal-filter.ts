@@ -56,21 +56,21 @@ export function hasActiveJadwalFilter(filter: JadwalFilterState): boolean {
 }
 
 /**
- * Mengekstrak daftar unik mata kuliah dan ruangan dari daftar sesi secara terurut.
+ * Mengekstrak daftar unik kelas dan ruangan lab dari daftar sesi secara terurut.
  */
 export function extractJadwalFilterOptions(
   sesiList: SesiPraktikum[]
 ): JadwalFilterOptions {
-  const matkulSet = new Set<string>();
+  const kelasSet = new Set<string>();
   const ruangSet = new Set<string>();
 
   for (const sesi of sesiList) {
-    if (sesi.mataKuliah.trim()) matkulSet.add(sesi.mataKuliah.trim());
-    if (sesi.ruang.trim()) ruangSet.add(sesi.ruang.trim());
+    if (sesi.kelasNama.trim()) kelasSet.add(sesi.kelasNama.trim());
+    if (sesi.labNama.trim()) ruangSet.add(sesi.labNama.trim());
   }
 
   return {
-    mataKuliahList: [...matkulSet].sort((a, b) => a.localeCompare(b)),
+    mataKuliahList: [...kelasSet].sort((a, b) => a.localeCompare(b)),
     ruangList: [...ruangSet].sort((a, b) => a.localeCompare(b)),
   };
 }
@@ -119,12 +119,12 @@ export function filterJadwalSesi(
 
     if (
       filter.mataKuliah &&
-      sesi.mataKuliah.trim() !== filter.mataKuliah.trim()
+      sesi.kelasNama.trim() !== filter.mataKuliah.trim()
     ) {
       return false;
     }
 
-    if (filter.ruang && sesi.ruang.trim() !== filter.ruang.trim()) {
+    if (filter.ruang && sesi.labNama.trim() !== filter.ruang.trim()) {
       return false;
     }
 
@@ -139,10 +139,9 @@ export function filterJadwalSesi(
     if (!queryNorm) return true;
 
     const haystack = [
-      sesi.mataKuliah,
+      sesi.kelasNama,
       sesi.topik,
-      sesi.ruang,
-      `kelas ${sesi.kelas}`,
+      sesi.labNama,
     ]
       .join(' ')
       .toLowerCase();

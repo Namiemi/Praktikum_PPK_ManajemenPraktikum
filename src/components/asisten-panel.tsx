@@ -41,7 +41,7 @@ export function AsistenPanel({ sesi }: AsistenPanelProps) {
     getIzinBySesi,
     kelasList,
     laboratoriumList,
-    praktikanList,
+    kelasAnggotaList,
     sesiList,
   } = usePraktikum();
   const [confirmType, setConfirmType] = useState<ConfirmActionType>(null);
@@ -84,7 +84,7 @@ export function AsistenPanel({ sesi }: AsistenPanelProps) {
       if (!result.success) {
         setActionError(result.message);
       } else {
-        void kirimNotifSesiDibuka(result.data ?? sesi, praktikanList);
+        void kirimNotifSesiDibuka(result.data ?? sesi, kelasAnggotaList);
       }
       return;
     }
@@ -112,7 +112,7 @@ export function AsistenPanel({ sesi }: AsistenPanelProps) {
     setEditError(null);
     try {
       await ubahSesi(sesi.id, input);
-      void kirimNotifJadwalDiubah(sesi, input, praktikanList);
+      void kirimNotifJadwalDiubah(sesi, input, kelasAnggotaList);
       setIsEditOpen(false);
       return true;
     } catch (err) {
@@ -135,13 +135,13 @@ export function AsistenPanel({ sesi }: AsistenPanelProps) {
     if (confirmType === 'hapus') {
       return {
         title: 'Hapus Sesi Praktikum?',
-        message: `Apakah Anda yakin ingin menghapus sesi '${sesi.mataKuliah} - Kelas ${sesi.kelas}'?`,
+        message: `Apakah Anda yakin ingin menghapus sesi '${sesi.kelasNama}' (Pertemuan ${sesi.pertemuan})?`,
         confirmText: 'Ya, Hapus Sesi',
       };
     }
     return {
       title: 'Buka Sesi Praktikum?',
-      message: `Apakah Anda yakin ingin membuka sesi untuk '${sesi.mataKuliah} - Kelas ${sesi.kelas}'? Kode presensi 4 digit akan digenerate otomatis.`,
+      message: `Apakah Anda yakin ingin membuka sesi untuk '${sesi.kelasNama}' (Pertemuan ${sesi.pertemuan})? Kode presensi 4 digit akan digenerate otomatis.`,
       confirmText: 'Ya, Buka Sesi',
     };
   })();
@@ -197,10 +197,10 @@ export function AsistenPanel({ sesi }: AsistenPanelProps) {
         <>
           <View style={styles.locationCard}>
             <View style={styles.locationContent}>
-              <Text style={styles.cardTitle}>{sesi.ruang}</Text>
+              <Text style={styles.cardTitle}>{sesi.labNama}</Text>
               <View style={styles.subInfoRow}>
                 <MapPinIcon size={13} color="#5A6B5A" />
-                <Text style={styles.subInfoText}>{sesi.ruang}</Text>
+                <Text style={styles.subInfoText}>{sesi.labNama}</Text>
               </View>
             </View>
             <View style={styles.cornerAccent} pointerEvents="none">
@@ -287,7 +287,7 @@ export function AsistenPanel({ sesi }: AsistenPanelProps) {
           <View style={styles.locationCard}>
             <View style={styles.locationContent}>
               <Text style={styles.cardTitle}>
-                {sesi.mataKuliah} - Kelas {sesi.kelas}
+                {sesi.kelasNama}
               </Text>
               <View style={styles.subInfoRow}>
                 <CalendarIcon size={13} color="#5A6B5A" />

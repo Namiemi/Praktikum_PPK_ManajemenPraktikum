@@ -32,16 +32,16 @@ export function SesiCard({ sesi, onPress, tanda }: SesiCardProps) {
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${sesi.mataKuliah} pertemuan ${sesi.pertemuan}${
+      accessibilityLabel={`${sesi.kelasNama} pertemuan ${sesi.pertemuan}${
         tandaLabel ? `, ${tandaLabel}` : ''
       }`}
     >
       <View style={styles.headerRow}>
         <Text style={styles.title} numberOfLines={2}>
-          {sesi.mataKuliah} - Kelas {sesi.kelas}
+          {sesi.kelasNama}
         </Text>
         <View style={styles.kelasCircle}>
-          <Text style={styles.kelasCircleText}>{sesi.kelas}</Text>
+          <Text style={styles.kelasCircleText}>P{sesi.pertemuan}</Text>
         </View>
       </View>
 
@@ -53,7 +53,7 @@ export function SesiCard({ sesi, onPress, tanda }: SesiCardProps) {
       <View style={styles.locationRow}>
         <MapPinIcon size={13} color="#5A6B5A" />
         <Text style={styles.subInfoText}>
-          {sesi.ruang} • {formatDateIndo(sesi.tanggal)} ({sesi.jamMulai} -{' '}
+          {sesi.labNama} • {formatDateIndo(sesi.tanggal)} ({sesi.jamMulai} -{' '}
           {sesi.jamSelesai})
         </Text>
       </View>

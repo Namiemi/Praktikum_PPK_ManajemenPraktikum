@@ -263,13 +263,13 @@ export function hitungPertemuanBerikutnya(
   return pertemuanTerakhir + 1;
 }
 
-/** Radius presensi laboratorium dalam meter (> 0). */
+/** Radius presensi laboratorium dalam meter (>= 1). */
 export function validateRadiusLab(value: string): ValidationResult {
   const teks = value.trim();
   if (!teks) return 'Radius wajib diisi.';
   const angka = Number(teks);
-  if (!Number.isFinite(angka) || angka <= 0) {
-    return 'Radius harus berupa angka lebih dari 0 meter.';
+  if (!Number.isFinite(angka) || angka < 1) {
+    return 'Radius minimal 1 meter.';
   }
   return null;
 }

@@ -1,7 +1,7 @@
 /**
  * @file aslab-bulk.ts
- * @description Validasi murni dan konversi baris bulk insert Laboratorium,
- * Praktikan, dan Asprak (FR-48, FR-49).
+ * @description Validasi murni dan konversi baris bulk insert Ruangan Lab,
+ * Praktikan, dan Asprak untuk skema v2.
  */
 
 import type {
@@ -29,19 +29,15 @@ function parseAngka(teks: string): number | null {
 }
 
 /**
- * Memvalidasi seluruh baris bulk laboratorium terhadap rentang nilai dan duplikasi nama lab
- * pada mata kuliah yang dipilih (FR-49).
+ * Memvalidasi seluruh baris bulk ruangan laboratorium terhadap rentang koordinat,
+ * radius (>= 1 m), serta keunikan nama ruangan secara global.
  */
 export function validasiBarisBulkLab(
   barisList: readonly BarisPreview<BarisBulkLaboratorium>[],
-  mataKuliah: string,
   labEksisting: readonly Laboratorium[]
 ): BarisPreview<BarisBulkLaboratorium>[] {
-  const mkNorm = mataKuliah.trim().toLowerCase();
   const namaEksisting = new Set(
-    labEksisting
-      .filter((l) => (l.mataKuliah ?? '').trim().toLowerCase() === mkNorm)
-      .map((l) => l.nama.trim().toLowerCase())
+    labEksisting.map((l) => l.nama.trim().toLowerCase())
   );
 
   const hitunganNamaFile = new Map<string, number>();
@@ -57,11 +53,11 @@ export function validasiBarisBulkLab(
 
     const namaTrim = d.nama_lab.trim();
     if (!namaTrim) {
-      errors.nama_lab = 'Nama lab wajib diisi.';
-    } else if (mkNorm && namaEksisting.has(namaTrim.toLowerCase())) {
-      errors.nama_lab = `Lab "${namaTrim}" sudah ada di mata kuliah ini.`;
+      errors.nama_lab = 'Nama ruangan wajib diisi.';
+    } else if (namaEksisting.has(namaTrim.toLowerCase())) {
+      errors.nama_lab = `Ruangan "${namaTrim}" sudah terdaftar.`;
     } else if ((hitunganNamaFile.get(namaTrim.toLowerCase()) ?? 0) > 1) {
-      errors.nama_lab = 'Nama lab duplikat di dalam file.';
+      errors.nama_lab = 'Nama ruangan duplikat di dalam file.';
     }
 
     if (!d.lokasi.trim()) errors.lokasi = 'Lokasi wajib diisi.';
@@ -75,66 +71,47 @@ export function validasiBarisBulkLab(
     const errRadius = validateRadiusLab(d.radius_meter);
     if (errRadius) errors.radius_meter = errRadius;
 
-    const grace = parseAngka(d.grace_period_menit);
-    if (grace === null || grace < 0) {
-      errors.grace_period_menit = 'Grace period wajib angka ≥ 0 menit.';
-    }
-
-    const denda = parseAngka(d.nominal_denda);
-    if (denda === null || denda < 0) {
-      errors.nominal_denda = 'Nominal denda wajib angka ≥ 0.';
-    }
-
     return { ...item, errors };
   });
 }
 
 /**
- * Mengonversi baris preview lab yang valid dan diterima menjadi `LaboratoriumInput[]`.
+ * Mengonversi baris preview ruangan yang valid dan diterima menjadi `LaboratoriumInput[]`.
  */
 export function konversiBarisLabKeInput(
-  baris: readonly BarisPreview<BarisBulkLaboratorium>[],
-  mataKuliah: string
+  baris: readonly BarisPreview<BarisBulkLaboratorium>[]
 ): LaboratoriumInput[] {
   return baris
     .filter((b) => b.accepted && Object.keys(b.errors).length === 0)
     .map((b) => ({
       nama: b.data.nama_lab.trim(),
-      mataKuliah: mataKuliah.trim(),
       lokasi: b.data.lokasi.trim(),
       latitude: parseAngka(b.data.latitude) ?? 0,
       longitude: parseAngka(b.data.longitude) ?? 0,
-      radius: Math.round(parseAngka(b.data.radius_meter) ?? 50),
-      gracePeriodMenit: Math.round(parseAngka(b.data.grace_period_menit) ?? 15),
-      nominalDenda: Math.round(parseAngka(b.data.nominal_denda) ?? 10000),
+      radius: Math.max(1, Math.round(parseAngka(b.data.radius_meter) ?? 50)),
     }));
 }
 
 /**
- * Memvalidasi baris bulk Praktikan atau Asprak terhadap daftar akun Firestore,
- * kesesuaian peran, keanggotaan lab saat ini, dan duplikat file (FR-49).
+ * Memvalidasi baris bulk Praktikan atau Asprak terhadap daftar akun Firestore.
+ * Pencocokan utama berdasarkan `email`; `nama` dan `nim` ditampilkan di preview untuk verifikasi.
  */
 export function validasiBarisBulkAnggota(
   barisList: readonly BarisPreview<BarisBulkAnggota>[],
   peranTarget: 'praktikan' | 'asprak',
   semuaUser: readonly User[],
-  anggotaLabEksistingIds: readonly string[]
+  anggotaKelasEksistingIds: readonly string[]
 ): BarisPreview<BarisBulkAnggota>[] {
   const byEmail = new Map<string, User>();
-  const byNim = new Map<string, User>();
   semuaUser.forEach((u) => {
     if (u.email) byEmail.set(u.email.trim().toLowerCase(), u);
-    if (u.nim) byNim.set(u.nim.trim(), u);
   });
 
-  const eksistingSet = new Set(anggotaLabEksistingIds);
+  const eksistingSet = new Set(anggotaKelasEksistingIds);
   const hasilCocok = barisList.map((item) => {
     const emailNorm = item.data.email.trim().toLowerCase();
-    const nimNorm = item.data.nim.trim();
-    const user =
-      (emailNorm ? byEmail.get(emailNorm) : undefined) ??
-      (nimNorm ? byNim.get(nimNorm) : undefined);
-    return { item, emailNorm, nimNorm, user };
+    const user = emailNorm ? byEmail.get(emailNorm) : undefined;
+    return { item, emailNorm, user };
   });
 
   const hitunganUid = new Map<string, number>();
@@ -142,17 +119,17 @@ export function validasiBarisBulkAnggota(
     if (user) hitunganUid.set(user.id, (hitunganUid.get(user.id) ?? 0) + 1);
   });
 
-  return hasilCocok.map(({ item, emailNorm, nimNorm, user }) => {
+  return hasilCocok.map(({ item, emailNorm, user }) => {
     const errors: Partial<Record<keyof BarisBulkAnggota | '_row', string>> = {};
 
-    if (!emailNorm && !nimNorm) {
-      errors._row = 'Email atau NIM wajib diisi untuk mencocokkan akun.';
+    if (!emailNorm) {
+      errors.email = 'Email wajib diisi untuk mencocokkan akun.';
       return { ...item, errors, userCocok: undefined };
     }
 
     if (!user) {
       errors._row =
-        'Akun belum terdaftar di sistem. Minta pengguna registrasi terlebih dahulu.';
+        'Akun belum terdaftar dengan email ini. Minta pengguna registrasi terlebih dahulu.';
       return { ...item, errors, userCocok: undefined };
     }
 
@@ -162,7 +139,7 @@ export function validasiBarisBulkAnggota(
     }
 
     if (eksistingSet.has(user.id)) {
-      errors._row = `${user.nama} sudah terdaftar di laboratorium ini.`;
+      errors._row = `${user.nama} sudah terdaftar di kelas ini.`;
       return { ...item, errors, userCocok: user };
     }
 

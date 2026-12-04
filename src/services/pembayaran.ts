@@ -16,6 +16,14 @@ import {
 
 import { auth, db } from '@/lib/firebase';
 import {
+  asDate,
+  asNumber,
+  asOptionalString,
+  asRecord,
+  asString,
+  type DocRecord,
+} from './firestore-helpers';
+import {
   StatusPembayaran,
   StatusTagihan,
   TransaksiPembayaran,
@@ -184,31 +192,27 @@ export async function cancelPayment(
   );
 }
 
-function keTanggal(nilai: unknown): Date | undefined {
-  return nilai && typeof (nilai as { toDate?: unknown }).toDate === 'function'
-    ? (nilai as { toDate: () => Date }).toDate()
-    : undefined;
-}
-
-function mapDocToPembayaran(id: string, data: any): TransaksiPembayaran {
+function mapDocToPembayaran(id: string, data: DocRecord): TransaksiPembayaran {
   return {
     id,
-    orderId: data.orderId ?? id,
-    tagihanId: data.tagihanId ?? '',
-    sesiId: data.sesiId ?? '',
-    labId: data.labId ?? '',
-    sesiLabel: data.sesiLabel ?? '',
-    praktikanId: data.praktikanId ?? '',
-    praktikanNama: data.praktikanNama ?? '',
-    praktikanNim: data.praktikanNim ?? '',
-    nominal: Number(data.nominal) || 0,
-    status: (data.status as StatusPembayaran) || 'pending',
-    metodePembayaran: data.metodePembayaran ?? null,
-    snapToken: data.snapToken ?? null,
-    redirectUrl: data.redirectUrl ?? null,
-    tanggalTagihan: data.tanggalTagihan ?? undefined,
-    waktuTransaksi: keTanggal(data.waktuTransaksi),
-    diperbaruiPada: keTanggal(data.diperbaruiPada),
+    orderId: asString(data.orderId, id),
+    tagihanId: asString(data.tagihanId),
+    sesiId: asString(data.sesiId),
+    kelasId: asString(data.kelasId),
+    kelasNama: asString(data.kelasNama),
+    sesiLabel: asString(data.sesiLabel),
+    praktikanId: asString(data.praktikanId),
+    praktikanNama: asString(data.praktikanNama),
+    praktikanNim: asString(data.praktikanNim),
+    nominal: asNumber(data.nominal),
+    status: (asString(data.status, 'pending') as StatusPembayaran) || 'pending',
+    metodePembayaran: typeof data.metodePembayaran === 'string' ? data.metodePembayaran : null,
+    snapToken: typeof data.snapToken === 'string' ? data.snapToken : null,
+    redirectUrl: typeof data.redirectUrl === 'string' ? data.redirectUrl : null,
+    tanggalTagihan: asOptionalString(data.tanggalTagihan),
+    waktuTransaksi: asDate(data.waktuTransaksi),
+    dibuatPada: asDate(data.dibuatPada),
+    diperbaruiPada: asDate(data.diperbaruiPada),
   };
 }
 
@@ -229,7 +233,9 @@ function subscribePembayaranQuery(
     q,
     (snapshot) => {
       const list: TransaksiPembayaran[] = [];
-      snapshot.forEach((d) => list.push(mapDocToPembayaran(d.id, d.data())));
+      snapshot.forEach((docSnap) =>
+        list.push(mapDocToPembayaran(docSnap.id, asRecord(docSnap.data())))
+      );
       callback(urutkanTransaksi(list));
     },
     (err) => {

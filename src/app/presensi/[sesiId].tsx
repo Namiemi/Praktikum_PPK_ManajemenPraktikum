@@ -21,12 +21,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { usePraktikum } from '@/context/praktikum-context';
 import { usePosisiPerangkat } from '@/hooks/use-posisi-perangkat';
 import { hitungJarakMeter } from '@/services';
-import {
-  GRACE_PERIOD_MENIT_DEFAULT,
-  NOMINAL_DENDA_DEFAULT,
-  Presensi,
-  StatusSesi,
-} from '@/types';
+import { Presensi, StatusSesi } from '@/types';
 import { formatDateIndo, getFormattedTime } from '@/utils';
 import { hitungAcuanMulai } from '@/utils/keterlambatan';
 
@@ -44,6 +39,7 @@ export default function PresensiScreen() {
     getPresensiBySesi,
     getIzinBySesi,
     laboratoriumList,
+    konfigurasiDenda,
     loading,
     error,
     retry,
@@ -107,9 +103,9 @@ export default function PresensiScreen() {
       : null;
   const dalamRadius = lab && jarakMeter !== null ? jarakMeter <= lab.radius : false;
 
-  // Batas tepat waktu: max(jamMulai, dibukaPada) + grace period lab (SRS-64).
-  const gracePeriod = lab?.gracePeriodMenit ?? GRACE_PERIOD_MENIT_DEFAULT;
-  const nominalDenda = lab?.nominalDenda ?? NOMINAL_DENDA_DEFAULT;
+  // Batas tepat waktu: max(jamMulai, dibukaPada) + grace period global (konfigurasi/denda).
+  const gracePeriod = konfigurasiDenda.gracePeriodMenit;
+  const nominalDenda = konfigurasiDenda.nominalDenda;
   let batasToleransi: Date | null = sesi.batasToleransi ?? null;
   if (!batasToleransi) {
     try {
@@ -217,7 +213,7 @@ export default function PresensiScreen() {
         <View style={styles.card}>
           <View style={styles.headerTop}>
             <Text style={styles.mataKuliah} numberOfLines={2}>
-              {sesi.mataKuliah}
+              {sesi.kelasNama}
             </Text>
             <StatusBadge status={BADGE_STATUS[sesi.status]} />
           </View>
@@ -225,10 +221,10 @@ export default function PresensiScreen() {
             Pertemuan {sesi.pertemuan}: {sesi.topik}
           </Text>
           <View style={styles.divider} />
-          <Baris label="Kelas" nilai={`Kelas ${sesi.kelas}`} />
+          <Baris label="Kelas" nilai={sesi.kelasNama} />
           <Baris label="Tanggal" nilai={formatDateIndo(sesi.tanggal)} />
           <Baris label="Waktu" nilai={`${sesi.jamMulai} - ${sesi.jamSelesai} WIB`} />
-          <Baris label="Laboratorium" nilai={lab?.nama ?? sesi.ruang} />
+          <Baris label="Laboratorium" nilai={lab?.nama ?? sesi.labNama} />
           {lab ? <Baris label="Radius presensi" nilai={`${lab.radius} m`} /> : null}
           <Baris label="Toleransi terlambat" nilai={`${gracePeriod} menit`} />
           {batasToleransi && sesi.status !== 'BELUM_DIBUKA' ? (

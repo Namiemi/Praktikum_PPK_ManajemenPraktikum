@@ -41,7 +41,7 @@ export function DashboardKeuanganCard({
         {item.praktikanNama} ({item.praktikanNim})
       </Text>
       <Text style={styles.metaText}>
-        {item.namaLab}
+        {item.kelasNama}
         {item.tanggal ? ` · ${formatDateIndo(item.tanggal)}` : ''}
         {item.metodePembayaran ? ` · ${item.metodePembayaran}` : ''}
       </Text>

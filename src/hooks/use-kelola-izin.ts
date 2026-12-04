@@ -31,12 +31,12 @@ export function useKelolaIzin() {
     useState<FilterStatusIzin>('SEMUA');
   const [decisionTarget, setDecisionTarget] =
     useState<IzinDecisionTarget | null>(null);
-  const [catatanAsisten, setCatatanAsisten] = useState('');
+  const [catatanAsprak, setCatatanAsprak] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // ponytail: derived state langsung dari context tanpa sinkronisasi useEffect
-  // Izin sudah dibatasi ke laboratorium tugas Asprak oleh PraktikumProvider (labIds).
+  // Izin sudah dibatasi ke kelas yang diampu Asprak oleh PraktikumProvider.
   const izinMilikAsisten = [...izinList].sort(compareIzinOrder);
 
   const filteredIzin =
@@ -53,14 +53,14 @@ export function useKelolaIzin() {
     keputusan: 'diterima' | 'ditolak'
   ) => {
     setActionError(null);
-    setCatatanAsisten('');
+    setCatatanAsprak('');
     setDecisionTarget({ izin, keputusan });
   };
 
   const handleCloseKeputusan = () => {
     if (submitting) return;
     setDecisionTarget(null);
-    setCatatanAsisten('');
+    setCatatanAsprak('');
     setActionError(null);
   };
 
@@ -69,7 +69,7 @@ export function useKelolaIzin() {
     setSubmitting(true);
     setActionError(null);
 
-    const catatan = catatanAsisten.trim() || undefined;
+    const catatan = catatanAsprak.trim() || undefined;
     const result = await putuskanIzin(
       decisionTarget.izin.id,
       decisionTarget.keputusan,
@@ -89,7 +89,7 @@ export function useKelolaIzin() {
     );
 
     setDecisionTarget(null);
-    setCatatanAsisten('');
+    setCatatanAsprak('');
   };
 
   return {
@@ -103,8 +103,8 @@ export function useKelolaIzin() {
     filteredIzin,
     menungguCount,
     decisionTarget,
-    catatanAsisten,
-    setCatatanAsisten,
+    catatanAsprak,
+    setCatatanAsprak,
     submitting,
     actionError,
     handleOpenKeputusan,

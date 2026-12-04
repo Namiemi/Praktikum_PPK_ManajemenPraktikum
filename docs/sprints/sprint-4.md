@@ -78,16 +78,19 @@ Karena peran `asisten` dipecah menjadi **Aslab** (`aslab`) dan **Asprak** (`aspr
 | 9 | **Tampilan Sesi `MENUNGGU` di Halaman Riwayat Praktikan** | `src/app/praktikan/riwayat.tsx` | **HAPUS** sesi berstatus `menunggu` dari daftar Riwayat (hanya tampilkan `hadir`, `terlambat`, `izin`, dan `tidak_hadir` untuk sesi `DITUTUP`). | Abhy |
 | 10 | **Hapus Sesi yang Sudah `DIBUKA` atau `DITUTUP`** | `src/services/sesi.ts`, `src/app/asisten/jadwal.tsx`, `firestore.rules` | **HAPUS / LARANG:** Sesi hanya boleh dihapus saat berstatus `BELUM_DIBUKA` agar catatan presensi, tagihan denda, dan riwayat pembayaran tidak kehilangan referensi sesi. | Akbar (rules), Abhy (UI) |
 
-### 2.2 Matriks Kewenangan 3 Peran (Ringkasan)
+### 2.2 Matriks Kewenangan 3 Peran (Ringkasan Arsitektur v2)
 
 | Kemampuan / Fitur | Aslab | Asprak | Praktikan |
 | --- | :---: | :---: | :---: |
-| CRUD Laboratorium (lokasi, koordinat, radius, *grace period*, nominal denda) | ✅ | ❌ *(dihapus)* | ❌ |
-| 3 Fitur Bulk/Single Insert (Lab, Praktikan, Asprak) + Template `.xlsx`/`.csv` | ✅ | ❌ | ❌ |
-| Pindah Praktikan & Asprak Antar Laboratorium | ✅ | ❌ *(dihapus)* | ❌ |
-| Dashboard Keberlangsungan Lab & Riwayat Keuangan Denda (Hari/Minggu/Bulan) | ✅ | ❌ | ❌ |
+| CRUD Ruangan Laboratorium (nama unik, lokasi, koordinat, radius `>= 1` m) | ✅ | ❌ *(dihapus)* | ❌ |
+| Konfigurasi Denda Global (`konfigurasi/denda`: `nominalDenda`, `gracePeriodMenit`) | ✅ | ❌ | ❌ |
+| CRUD Kelas Praktikum Unik (`Basis Data - B01`) & Manajemen `kelasAnggota` | ✅ | ❌ | ❌ |
+| 3 Fitur Bulk/Single Insert (Ruangan Lab, Praktikan, Asprak) + Template `.xlsx`/`.csv` | ✅ | ❌ | ❌ |
+| Beranda Grid Launcher (`src/app/aslab/(tabs)/` + layar Stack terpisah) | ✅ | ❌ | ❌ |
+| Dashboard Keberlangsungan Praktikum & Riwayat Keuangan Denda (Hari/Minggu/Bulan) | ✅ | ❌ | ❌ |
 | Lihat Peta Laboratorium & Aktivitas Praktikum | ✅ | ✅ *(read-only)* | ✅ *(read-only)* |
-| CRUD Kelas & Sesi (pada lab tanggung jawabnya, tanpa tambah peserta) | ❌ | ✅ | ❌ |
+| Lihat Kelas Diampu & Daftar Peserta (*Lihat Peserta* read-only via `kelasAnggota`) | ❌ | ✅ *(read-only)* | ❌ |
+| CRUD Jadwal Sesi (pilih Kelas dari `kelasAnggota` + Ruangan Lab dari `laboratorium`) | ❌ | ✅ | ❌ |
 | Buka/Tutup Sesi, Pantau Presensi & Putuskan Izin (*Excused Absence*) | ❌ | ✅ | ❌ |
 | Presensi Berbasis Lokasi & Ajukan Izin (Dropdown) | ❌ | ❌ | ✅ |
 | Bayar Denda Midtrans Sandbox & Lihat Riwayat Pembayaran Pribadi | ❌ | ❌ | ✅ |
@@ -288,75 +291,81 @@ Dipanggil saat praktikan menekan **Batalkan & Buat Ulang** pada tagihan `pending
 
 ---
 
-## 6. Struktur Data Firestore Baru & Security Rules (Sprint 4)
+## 6. Struktur Data Firestore v2 & Security Rules (Sprint 4)
 
-### 6.1 Koleksi Cloud Firestore (DB Baru Sprint 4)
+### 6.1 Koleksi Cloud Firestore (Skema Kelas & Ruangan Terpisah v2)
 
 | Koleksi | Field Utama | Keterangan |
 | --- | --- | --- |
-| `users/{uid}` | `nama`, `nim` (14 digit), `email`, `peran` (`aslab` \| `asprak` \| `praktikan`), `labIds` (`string[]`), `fcmToken`, `dibuatPada` | `labIds` menampung daftar ID laboratorium tempat praktikan/asprak ditugaskan oleh Aslab. |
-| `roleWhitelist/{email}` | `peran` (`aslab` \| `asprak`), `ditambahkanPada` | Menggantikan `asistenWhitelist`. Menentukan email yang diizinkan registrasi sebagai `aslab` atau `asprak`. |
-| `laboratorium/{labId}` | `nama`, `mataKuliah`, `lokasi`, `latitude`, `longitude`, `radius` (meter), `gracePeriodMenit` (default `15`), `nominalDenda` (default `10000`), `aslabId`, `aslabNama`, `asprakIds` (`string[]`), `praktikanIds` (`string[]`), `dibuatPada`, `diperbaruiPada` | Unit utama per mata kuliah yang dikelola oleh seluruh Aslab (*shared admin*). 1 `labId` menempel ke 1 lokasi fisik (koordinat + radius) sekaligus menyimpan kebijakan keterlambatan dan daftar anggota lab. |
-| `kelas/{kelasId}` | `nama`, `mataKuliah`, `labId`, `labNama`, `asprakId`, `asprakNama`, `dibuatPada` | Berada di bawah `laboratorium/{labId}` (tanpa fitur tambah peserta manual — peserta otomatis seluruh `praktikanIds` dari `kelas.labId`). 1 kelas memiliki banyak sesi. |
-| `sesi/{sesiId}` | `mataKuliah`, `pertemuan` (otomatis `count+1`), `topik`, `kelasId`, `kelas`, `labId`, `ruang`, `tanggal`, `jamMulai`, `jamSelesai` (durasi 30–240m), `asprakId`, `asprakNama`, `status` (`BELUM_DIBUKA` \| `DIBUKA` \| `DITUTUP`), `dibukaPada`, `acuanMulai`, `batasToleransi`, `ditutupPada`, `catatan`, `dibuatPada` | Setiap sesi memiliki tepat 1 `sesi.labId` (default = `kelas.labId`, boleh diubah Asprak ke lab lain bila ruang pelaksanaan pindah minggu itu). `acuanMulai` & `batasToleransi` diisi saat `bukaSesi` sebagai sumber kebenaran validasi keterlambatan. |
-| `sesi/{sesiId}/rahasia/kode` | `kode` (4 digit) | Hanya dapat dibaca/ditulis oleh Asprak yang tergabung pada `labDoc(kelasDoc(sesi.kelasId).labId).asprakIds`. |
-| `sesi/{sesiId}/presensi/{uid}` | `praktikanId`, `praktikanNama`, `praktikanNim`, `kode`, `waktu` (`serverTimestamp`), `latitude`, `longitude`, `jarakMeter`, `dalamRadius` (`true`), `terlambat` (`boolean`), `menitTerlambat` (`number`), `acuanMulai` (`Timestamp`), `batasToleransi` (`Timestamp`) | ID = `uid` mencegah presensi ganda. Status `terlambat` diverifikasi terhadap `request.time` server dan tidak pernah diubah oleh pembayaran denda. |
-| `izin/{sesiId}_{uid}` | `sesiId`, `kelasId`, `labId`, `praktikanId`, `praktikanNama`, `praktikanNim`, `asprakId`, `sesiLabel`, `alasan`, `kategoriAI`, `skorAI`, `statusAI`, `status` (`menunggu` \| `diterima` \| `ditolak`), `catatanAsprak`, `diajukanPada`, `diputuskanOleh`, `diputuskanPada` | Izin `diterima` = *excused absence* (tidak jadi hadir & bebas denda). Dapat diputuskan oleh setiap Asprak pada lab kelas terkait. |
-| `tagihan/{sesiId}_{uid}` | `sesiId`, `presensiId` (`uid`), `labId`, `mataKuliah`, `sesiLabel`, `praktikanId`, `praktikanNama`, `praktikanNim`, `nominal`, `menitTerlambat`, `status` (`belum_bayar` \| `pending` \| `lunas` \| `gagal`), `orderIdTerakhir`, `tanggalTagihan`, `dibayarPada` | ID deterministik `{sesiId}_{uid}` menjamin **maksimal 1 tagihan per kejadian keterlambatan**. Di-query via `praktikanId` sehingga tetap bertahan meski praktikan dipindah lab. |
-| `pembayaran/{orderId}` | `orderId`, `tagihanId`, `sesiId`, `labId`, `sesiLabel`, `praktikanId`, `praktikanNama`, `praktikanNim`, `nominal`, `status` (`pending` \| `success` \| `failed`), `metodePembayaran`, `snapToken`, `redirectUrl`, `tanggalTagihan`, `waktuTransaksi`, `diperbaruiPada` | Ditulis & diperbarui **eksklusif oleh Backend (Firebase Admin SDK)** berdasarkan Midtrans Snap & Webhook terverifikasi. |
+| `users/{uid}` | `nama`, `nim` (14 digit), `email`, `peran` (`aslab` \| `asprak` \| `praktikan`), `fcmToken`, `dibuatPada` | Bersih dari `labIds`/`kelasId`/`kelasDiampu`. Relasi kelas dikelola di koleksi `kelasAnggota`. |
+| `roleWhitelist/{email}` | `peran` (`aslab` \| `asprak`), `ditambahkanPada` | Menentukan email yang diizinkan registrasi sebagai `aslab` atau `asprak`. |
+| `konfigurasi/denda` | `nominalDenda` (default `10000`), `gracePeriodMenit` (default `15`), `diperbaruiPada` | Dokumen konfigurasi global keterlambatan & nominal denda, diatur oleh Aslab. |
+| `laboratorium/{labId}` | `nama` (unik), `lokasi`, `latitude`, `longitude`, `radius` (`>= 1` meter), `dibuatPada`, `diperbaruiPada` | Ruangan fisik murni (tanpa mata kuliah/denda/peserta). Dicegah dihapus bila masih direferensikan dokumen `sesi`. |
+| `kelas/{kelasId}` | ID slug deterministik (mis. `basis-data-b01`), `nama` (mis. `Basis Data - B01`), `namaNormalized`, `dibuatPada`, `diperbaruiPada` | Unit kelas praktikum unik yang dikelola oleh Aslab. Dicegah dihapus bila masih memiliki dokumen `sesi`. |
+| `kelasAnggota/{kelasId}_{uid}` | `kelasId`, `kelasNama`, `userId`, `userNama`, `userNim`, `userEmail`, `peran` (`asprak` \| `praktikan`), `ditambahkanPada` | Relasi Many-to-Many antar `users` dan `kelas`. Menggantikan `labIds[]`, `asprakIds[]`, dan `praktikanIds[]`. |
+| `sesi/{sesiId}` | `kelasId`, `kelasNama`, `labId`, `labNama`, `pertemuan` (otomatis `count+1`), `topik`, `tanggal`, `jamMulai`, `jamSelesai` (durasi 30–240m), `asprakId`, `asprakNama`, `status` (`BELUM_DIBUKA` \| `DIBUKA` \| `DITUTUP`), `dibukaPada`, `acuanMulai`, `batasToleransi`, `ditutupPada`, `catatan`, `dibuatPada` | Sesi menghubungkan `kelasId` (peserta) dengan ruangan fisik `labId` (`laboratorium`). `acuanMulai` & `batasToleransi` menggunakan `gracePeriodMenit` dari `konfigurasi/denda`. |
+| `sesi/{sesiId}/rahasia/kode` | `kode` (4 digit) | Hanya dapat dibaca/ditulis oleh Asprak yang memiliki keanggotaan `kelasAnggota/{sesi.kelasId}_{uid}` dengan `peran == 'asprak'`. |
+| `sesi/{sesiId}/presensi/{uid}` | `praktikanId`, `praktikanNama`, `praktikanNim`, `kode`, `waktu` (`serverTimestamp`), `latitude`, `longitude`, `jarakMeter`, `dalamRadius` (`true`), `terlambat` (`boolean`), `menitTerlambat` (`number`), `acuanMulai` (`Timestamp`), `batasToleransi` (`Timestamp`) | ID = `uid` mencegah presensi ganda. Rules wajib memeriksa `!terlambat \|\| existsAfter(tagihan/{sesiId}_{uid})` (anti-bypass tagihan). |
+| `izin/{sesiId}_{uid}` | `sesiId`, `kelasId`, `kelasNama`, `praktikanId`, `praktikanNama`, `praktikanNim`, `sesiLabel`, `alasan`, `kategoriAI`, `skorAI`, `statusAI`, `status` (`menunggu` \| `diterima` \| `ditolak`), `catatanAsprak`, `diajukanPada`, `diputuskanOleh`, `diputuskanPada` | Izin `diterima` = *excused absence* (tidak jadi hadir & bebas denda). Diputuskan oleh Asprak anggota kelas terkait. |
+| `tagihan/{sesiId}_{uid}` | `sesiId`, `presensiId` (`uid`), `kelasId`, `kelasNama`, `sesiLabel`, `praktikanId`, `praktikanNama`, `praktikanNim`, `nominal`, `menitTerlambat`, `status` (`belum_bayar` \| `pending` \| `lunas` \| `gagal`), `orderIdTerakhir`, `tanggalTagihan`, `dibayarPada`, `dibuatPada` | ID deterministik `{sesiId}_{uid}` menjamin **maksimal 1 tagihan per kejadian keterlambatan**. Nominal snapshot dari `konfigurasi/denda`. |
+| `pembayaran/{orderId}` | `orderId`, `tagihanId`, `sesiId`, `kelasId`, `kelasNama`, `sesiLabel`, `praktikanId`, `praktikanNama`, `praktikanNim`, `nominal`, `status` (`pending` \| `success` \| `failed`), `metodePembayaran`, `snapToken`, `redirectUrl`, `tanggalTagihan`, `waktuTransaksi`, `dibuatPada`, `diperbaruiPada` | Ditulis & diperbarui **eksklusif oleh Backend (Firebase Admin SDK)** berdasarkan Midtrans Snap & Webhook terverifikasi. |
 | `notifikasi/{notifId}` | `tipe` (`SESI_DIBUKA` \| `JADWAL_DIUBAH` \| `IZIN_DIPUTUSKAN` \| `TAGIHAN_DENDA_BARU` \| `PEMBAYARAN_BERHASIL` \| `PEMBAYARAN_GAGAL`), `judul`, `pesan`, `sesiId`, `kelasId`, `tagihanId`, `orderId`, `targetUid`, `dibuatPada` | Sumber event notifikasi Notifee/FCM. |
 
-### 6.2 Ringkasan Aturan `firestore.rules` (Sprint 4)
+### 6.2 Ringkasan Aturan `firestore.rules` (v2)
+
+Helper utama: `isKelasAsprak(kelasId)` (cek `kelasAnggota/{kelasId}_{uid}.peran == 'asprak'`), `isKelasPraktikan(kelasId)` (cek `kelasAnggota/{kelasId}_{uid}.peran == 'praktikan'`), dan `dendaConfig()` (`get(/databases/.../konfigurasi/denda).data`).
 
 - **`users/{uid}`:**
-  - `read`: pemilik (`request.auth.uid == uid`), `isAslab()` (untuk validasi bulk insert & pindah anggota), atau `isAsprak()`.
-  - `create`: registrasi `aslab` wajib cocok `roleWhitelist/{email}.peran == 'aslab'`; `asprak` wajib `roleWhitelist/{email}.peran == 'asprak'`; `labIds == []`.
-  - `update`: pemilik hanya boleh ubah `nama`/`nim` atau `fcmToken`; **hanya `isAslab()`** yang boleh mengubah field `labIds`.
-- **`laboratorium/{labId}`:** `read` untuk semua pengguna login; `create`/`update`/`delete` **hanya `isAslab()`** (*shared admin* seluruh lab, memvalidasi `radius > 0`, `gracePeriodMenit >= 0`, `nominalDenda >= 0`).
-- **`kelas/{kelasId}` & `sesi/{sesiId}`:**
-  - Akses tulis `kelas`: hanya `isAsprak()` yang terdaftar pada `labDoc(kelas.labId).asprakIds`.
-  - Akses tulis `sesi`: hanya `isAsprak()` yang terdaftar pada `labDoc(kelasDoc(sesi.kelasId).labId).asprakIds` (sehingga multi-Asprak dalam satu lab dapat berkolaborasi dan perpindahan Asprak otomatis mengalihkan kewenangan tanpa pindah jadwal).
-  - **`delete` pada `sesi/{sesiId}`:** hanya diizinkan jika `resource.data.status == 'BELUM_DIBUKA'` (sesi `DIBUKA`/`DITUTUP` tidak boleh dihapus agar presensi, tagihan, dan riwayat pembayaran tetap utuh).
+  - `read`: pemilik (`request.auth.uid == uid`), `isAslab()`, atau `isAsprak()`.
+  - `create`: registrasi `aslab`/`asprak` wajib cocok `roleWhitelist/{email}`; hanya peran `aslab`, `asprak`, `praktikan` yang diizinkan (tanpa `'asisten'`).
+  - `update`: pemilik hanya boleh ubah `nama`, `nim`, atau `fcmToken`.
+- **`konfigurasi/{docId}`:** `read` untuk semua pengguna login (`isSignedIn()`); `create`/`update` hanya `isAslab()` untuk `docId == 'denda'` (`nominalDenda >= 0`, `gracePeriodMenit >= 0`).
+- **`laboratorium/{labId}`:** `read` untuk `isSignedIn()`; `create`/`update`/`delete` hanya `isAslab()` (memvalidasi `radius >= 1`, `nama` & `lokasi` tidak kosong).
+- **`kelas/{kelasId}` & `kelasAnggota/{anggotaId}`:**
+  - `kelas/{kelasId}`: `read` untuk `isSignedIn()`; `create`/`update`/`delete` hanya `isAslab()` (`kelasId` slug unik, Asprak dilarang write).
+  - `kelasAnggota/{anggotaId}`: `read` untuk pemilik (`userId == auth.uid`), `isAslab()`, atau `isKelasAsprak(kelasId)`; `create`/`delete` hanya `isAslab()` dengan ID `{kelasId}_{userId}`.
+- **`sesi/{sesiId}`:**
+  - `create`/`update`: hanya `isKelasAsprak(kelasId)` dan `exists(laboratorium/{labId})`.
+  - `delete`: hanya `isKelasAsprak(kelasId)` saat `resource.data.status == 'BELUM_DIBUKA'`.
 - **`sesi/{sesiId}/presensi/{uid}`:**
-  - `create`: hanya `isPraktikan()` anggota `labDoc(kelasDoc(sesiDoc.kelasId).labId).praktikanIds`, sesi `DIBUKA`, kode cocok, `dalamRadius == true`, `jarakMeter <= labDoc(sesiDoc.labId).radius`, **belum punya izin berstatus `diterima` pada sesi tersebut**, `waktu == request.time` (server time), dan `terlambat == (request.time > sesiDoc.batasToleransi)` (anti manipulasi jam HP).
-  - `update`: **`false`**.
+  - `create`: `isKelasPraktikan(sesi.kelasId)`, sesi `DIBUKA`, kode cocok, `dalamRadius == true`, `jarakMeter <= labDoc(sesi.labId).radius`, belum punya izin `diterima`, `waktu == request.time`, `terlambat == (request.time > sesiDoc.batasToleransi)`, dan **`!terlambat || existsAfter(tagihan/{sesiId}_{uid})`** (anti-bypass tagihan).
+  - `update` & `delete`: **`false`**.
 - **`izin/{sesiId}_{uid}`:**
-  - `create`: `isPraktikan()` pemilik, belum pernah presensi pada sesi tersebut, sesi belum `DITUTUP`.
-  - `update`: `isAsprak()` anggota `labDoc(kelasDoc(sesiDoc.kelasId).labId).asprakIds`; status `diterima` ditolak bila praktikan sudah tercatat presensi pada sesi tersebut.
+  - `read`: `resource == null || ...` (memastikan `getDoc(izin)` tidak error permission saat presensi normal tanpa dokumen izin), pemilik, `isAslab()`, atau `isKelasAsprak(kelasId)`.
+  - `create`: `isKelasPraktikan(kelasId)`, belum presensi, sesi belum `DITUTUP`.
+  - `update`: `isKelasAsprak(kelasId)` mengisi `catatanAsprak`; status `diterima` ditolak bila praktikan sudah tercatat presensi pada sesi tersebut.
 - **`tagihan/{sesiId}_{uid}`:**
-  - `read`: pemilik (`praktikanId == auth.uid`), `isAslab()`, atau `isAsprak()` lab terkait.
-  - `create`: `isPraktikan()` pemilik dalam 1 `writeBatch` atomik bersama `presensi` saat `terlambat == true`, dengan `status == 'belum_bayar'`, `nominal == labDoc(sesiDoc.labId).nominalDenda`, dan ID dokumen `sesiId + '_' + auth.uid`.
-  - `update` & `delete` dari client: **`false`** (status `pending`/`lunas`/`gagal` hanya diubah oleh Backend via Firebase Admin SDK).
+  - `read`: pemilik (`praktikanId == auth.uid`), `isAslab()`, atau `isKelasAsprak(kelasId)`.
+  - `create`: `isPraktikan()` pemilik dalam 1 `writeBatch` atomik bersama `presensi` saat `terlambat == true`, `nominal == dendaConfig().nominalDenda`, `status == 'belum_bayar'`.
+  - `update` & `delete` dari client: **`false`** (status `pending`/`lunas`/`gagal` eksklusif Backend Admin SDK).
 - **`pembayaran/{orderId}`:**
-  - `read`: pemilik (`praktikanId == auth.uid`) atau `isAslab()` (untuk Dashboard Keuangan).
-  - `write` dari client: **`false`** (eksklusif Backend Admin SDK).
+  - `read`: pemilik (`praktikanId == auth.uid`) atau `isAslab()`. `write` dari client: **`false`**.
 - **`notifikasi/{notifId}`:**
   - `read`: hanya `resource.data.targetUid == request.auth.uid`.
-  - `create`: `isAsprak()` untuk `SESI_DIBUKA` / `JADWAL_DIUBAH` / `IZIN_DIPUTUSKAN`, **atau** `isPraktikan()` khusus `tipe == 'TAGIHAN_DENDA_BARU' && targetUid == request.auth.uid` (sedangkan `PEMBAYARAN_BERHASIL` & `PEMBAYARAN_GAGAL` ditulis oleh Backend Admin SDK).
+  - `create`: `isAsprak()` untuk `SESI_DIBUKA` / `JADWAL_DIUBAH` / `IZIN_DIPUTUSKAN`, atau `isPraktikan()` khusus `TAGIHAN_DENDA_BARU && targetUid == request.auth.uid`.
 
 ### 6.3 Format Kolom Template Bulk Insert (`.xlsx` & `.csv`)
 
-Ketiga template dibuat dan diunduh secara terpisah:
+Ketiga template v2 diunduh dan diproses terpisah:
 
-1. **Template Bulk Insert Laboratorium** (`template-bulk-laboratorium.xlsx` / `.csv`) — *mata kuliah dipilih 1 kali di form sebelum/saat upload*:
-   `nama_lab, lokasi, latitude, longitude, radius_meter, grace_period_menit, nominal_denda`
-2. **Template Bulk Insert Praktikan ke Lab** (`template-bulk-praktikan.xlsx` / `.csv`) — *lab tujuan dipilih di form*:
-   `email, nim, nama` *(pencocokan akun ber-peran `praktikan` yang terdaftar di Firestore via `email` atau `nim`)*
-3. **Template Bulk Insert Asprak ke Lab** (`template-bulk-asprak.xlsx` / `.csv`) — *lab tujuan dipilih di form*:
-   `email, nim, nama` *(pencocokan akun ber-peran `asprak` yang terdaftar di Firestore via `email` atau `nim`)*
+1. **Template Bulk Insert Ruangan Laboratorium** (`template-bulk-laboratorium.xlsx` / `.csv`):
+   `nama_lab, lokasi, latitude, longitude, radius_meter` *(validasi `radius_meter >= 1`)*
+2. **Template Bulk Insert Praktikan ke Kelas** (`template-bulk-praktikan.xlsx` / `.csv`) — *kelas tujuan dipilih/dibuat di layar Import Praktikan*:
+   `nama, nim, email` *(pencocokan akun ber-peran `praktikan` di Firestore berbasis `email`)*
+3. **Template Bulk Insert Asprak ke Kelas** (`template-bulk-asprak.xlsx` / `.csv`) — *kelas tujuan dipilih/dibuat di layar Import Asprak*:
+   `nama, nim, email` *(pencocokan akun ber-peran `asprak` di Firestore berbasis `email`)*
 
 ### 6.4 Ringkasan Penanganan Edge Cases Kritis (Anti-Hole Checklist)
 
 | No | Skenario / Edge Case | Perilaku Wajib Sistem |
 | -- | --- | --- |
-| 1 | **Praktikan memanipulasi jam HP mundur** agar tidak kena denda | `bukaSesi` menyimpan `batasToleransi` pada dokumen `sesi`; `firestore.rules` memvalidasi `presensi.waktu == request.time` dan `terlambat == (request.time > sesi.batasToleransi)`. |
+| 1 | **Praktikan memanipulasi jam HP mundur** agar tidak kena denda | `bukaSesi` menyimpan `batasToleransi` berbasis `konfigurasi/denda.gracePeriodMenit`; `firestore.rules` memvalidasi `presensi.waktu == request.time`, `terlambat == (request.time > sesi.batasToleransi)`, dan `!terlambat \|\| existsAfter(tagihan)`. |
 | 2 | **Internet putus di tengah presensi terlambat** | `presensi` + `tagihan/{sesiId}_{uid}` + `notifikasi` ditulis dalam **1 `writeBatch` atomik** sehingga keduanya sukses bersamaan atau gagal bersamaan. |
-| 3 | **Praktikan dipindahkan dari Lab A ke Lab B** | Jadwal & notifikasi sesi baru otomatis mengikuti Lab B; Riwayat Kehadiran tetap menampilkan sesi historis Lab A yang pernah diikuti/izin; Tagihan Denda & Riwayat Pembayaran Lab A (di-query via `praktikanId`) tetap muncul dan wajib dibayar. |
-| 4 | **Asprak dipindahkan dari Lab A ke Lab B** | Hak akses kelas, sesi, kode rahasia, presensi, dan izin dicek lewat `labDoc(kelas.labId).asprakIds` (bukan `sesi.asprakId == uid`), sehingga Asprak pengganti langsung dapat mengelola sesi Lab A tanpa memindahkan jadwal. |
-| 5 | **Praktikan sudah punya izin `diterima` lalu mencoba presensi (atau sebaliknya)** | Presensi ditolak di UI & Security Rules bila izin sudah `diterima`; sebaliknya persetujuan izin ditolak bila praktikan sudah tercatat presensi pada sesi tersebut. |
+| 3 | **Praktikan atau Asprak berpindah/ditambahkan ke beberapa kelas** | Keanggotaan bersifat Many-to-Many lewat `kelasAnggota/{kelasId}_{uid}` sehingga `PraktikumProvider` (2-tahap listener + chunking query `<= 10`) otomatis menyinkronkan jadwal, riwayat, dan hak akses tanpa duplikasi kelas. |
+| 4 | **Menghapus Ruangan Lab atau Kelas yang masih punya Sesi** | Service `hapusLaboratorium` & `hapusKelas` mengecek keterkaitan di `sesi` terlebih dahulu agar referensi jadwal historis tidak rusak. |
+| 5 | **Praktikan sudah punya izin `diterima` lalu mencoba presensi (atau sebaliknya)** | Presensi ditolak di UI & Security Rules bila izin sudah `diterima`; sebaliknya persetujuan izin ditolak bila praktikan sudah tercatat presensi. Aturan `izin` read memakai `resource == null \|\|` agar presensi normal bebas izin tidak gagal izin baca. |
 | 6 | **Praktikan menutup browser Snap sebelum memilih metode bayar** | Status `pending` tidak *stuck*: UI menyediakan tombol **Lanjutkan Pembayaran** (pakai `redirectUrl` aktif), **Cek Status**, dan **Batalkan & Buat Ulang** (`POST /api/payments/:orderId/cancel`), ditambah expiry Snap 60 menit. |
-| 7 | **Praktikan/Asprak baru belum di-assign ke lab mana pun (`labIds: []`)** | `PraktikumProvider` wajib memasang guard `if (labIds.length === 0)` sebelum query Firestore `where(..., 'in', labIds)` agar tidak menghasilkan error Firestore dan langsung menampilkan `EmptyState`. |
-| 8 | **Database baru belum punya composite index Firestore** | Query baru memakai single-field `where` + pengurutan di klien (pola `subscribeSemuaSesi`) dan/atau menyediakan `firestore.indexes.json` di `feature/fondasi-sprint4` untuk di-deploy bersama `firestore.rules`. |
+| 7 | **Logout atau berganti akun di perangkat yang sama** | Seluruh listener Firestore (`activeUnsubsRef` + `sesiListenersRef`) dilepas **sebelum** `authLogout()`, state dibersihkan, dan `<PraktikumProvider key={currentUser?.id ?? 'guest'}>` mereset subtree konteks. |
 
 ---
 
@@ -403,11 +412,11 @@ Siapkan akun & data uji berikut pada proyek Firebase **baru** Sprint 4:
 
 | Peran / Data | Akun / Dokumen Uji | Keterangan |
 | --- | --- | --- |
-| Whitelist (`roleWhitelist`) | `aslab1@...` (`aslab`), `asprak1@...` (`asprak`), `asprak2@...` (`asprak`) | Ditambahkan oleh Sofwan (PM) di Firebase Console sebelum registrasi. |
-| Aslab | `aslab1@...` | Mengelola mata kuliah Pemrograman Mobile & Basis Data, bulk insert, pindah anggota, dan Dashboard. |
-| Asprak | `asprak1@...`, `asprak2@...` | Ditugaskan oleh Aslab ke Lab A / Lab B untuk mengelola kelas, sesi, presensi, dan izin. |
-| Praktikan | minimal 4 akun praktikan terdaftar (`praktikan1`–`praktikan4`) | Untuk uji bulk insert (termasuk 1 baris dummy email belum terdaftar untuk uji warning), pindah lab, presensi tepat waktu, presensi terlambat → bayar Midtrans, dan izin *excused absence*. |
-| Template Uji Bulk | 3 file `.xlsx` & 3 file `.csv` contoh | Mencakup baris normal, baris dengan kolom kosong (uji edit inline), dan baris akun belum terdaftar (uji penanda error + deny). |
+| Whitelist (`roleWhitelist`) | `aslab1@test.com` (`aslab`), `asprak1@test.com` (`asprak`), `asprak2@test.com` (`asprak`) | Dikelola via `roleWhitelist` / script `backend/scripts/seed.ts`. |
+| Aslab | `aslab1@test.com` | Beranda Grid Launcher: mengelola kelas unik (`Basis Data - B01`, `Pemrograman Mobile - A01`), ruangan fisik lab, import praktikan/asprak per kelas, konfigurasi denda global, dashboard & keuangan. |
+| Asprak | `asprak1@test.com`, `asprak2@test.com` | Melihat kelas diampu + **Lihat Peserta** (*read-only*), membuat & mengelola sesi (pilih Kelas + Ruangan Lab), membuka/menutup sesi, memantau presensi & memutuskan izin. |
+| Praktikan | `prak1@test.com`–`prak5@test.com` | Untuk uji bulk insert (kolom `nama, nim, email`), presensi tepat waktu, presensi terlambat → bayar Midtrans, dan izin *excused absence*. |
+| Template Uji Bulk | 3 file `.xlsx` di `example/bulk-test/` | `bulk-test-laboratorium.xlsx` (`nama_lab, lokasi, latitude, longitude, radius_meter`), `bulk-test-praktikan.xlsx` (`nama, nim, email`), `bulk-test-asprak.xlsx` (`nama, nim, email`). |
 | Midtrans Sandbox | Simulator Pembayaran Midtrans Sandbox (VA BCA/BNI / GoPay / QRIS Sandbox) | Digunakan saat demo pembayaran untuk memicu status `success`, `pending`, dan `expire`/`cancel` (`failed`). |
 
 ---

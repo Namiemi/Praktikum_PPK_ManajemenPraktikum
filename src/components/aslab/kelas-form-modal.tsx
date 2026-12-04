@@ -6,8 +6,11 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,6 +18,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAndroidKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { buatSlugKelas } from '@/services';
 import { Kelas, KelasInput } from '@/types';
 
@@ -35,6 +39,7 @@ function KelasFormContent({
   onClose,
 }: Omit<KelasFormModalProps, 'visible'>) {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useAndroidKeyboardHeight();
   const [nama, setNama] = useState(editingKelas?.nama ?? '');
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -56,10 +61,19 @@ function KelasFormContent({
   };
 
   return (
-    <View style={styles.backdrop}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[
+        styles.backdrop,
+        keyboardHeight > 0 && { paddingBottom: keyboardHeight },
+      ]}
+    >
       <Pressable style={styles.backdropDismiss} onPress={onClose} />
       <View
-        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}
+        style={[
+          styles.sheet,
+          { paddingBottom: Math.max(insets.bottom, 16) + 12 },
+        ]}
       >
         <View style={styles.dragHandle} />
         <Text style={styles.title}>
@@ -67,30 +81,36 @@ function KelasFormContent({
         </Text>
         <View style={styles.divider} />
 
-        {pesanError ? (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorBannerText}>{pesanError}</Text>
-          </View>
-        ) : null}
+        <ScrollView
+          style={styles.formScroll}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {pesanError ? (
+            <View style={styles.errorBanner}>
+              <Text style={styles.errorBannerText}>{pesanError}</Text>
+            </View>
+          ) : null}
 
-        <Text style={styles.label}>Nama Kelas Unik</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Contoh: Basis Data - B01"
-          placeholderTextColor="#8C9786"
-          value={nama}
-          onChangeText={(val) => {
-            setNama(val);
-            if (localError) setLocalError(null);
-          }}
-          editable={!submitting}
-          autoCapitalize="words"
-        />
-        <Text style={styles.helperText}>
-          {editingKelas
-            ? `ID Dokumen: ${editingKelas.id}`
-            : `ID Unik: ${slugPreview || '-'}`}
-        </Text>
+          <Text style={styles.label}>Nama Kelas Unik</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Contoh: Basis Data - B01"
+            placeholderTextColor="#8C9786"
+            value={nama}
+            onChangeText={(val) => {
+              setNama(val);
+              if (localError) setLocalError(null);
+            }}
+            editable={!submitting}
+            autoCapitalize="words"
+          />
+          <Text style={styles.helperText}>
+            {editingKelas
+              ? `ID Dokumen: ${editingKelas.id}`
+              : `ID Unik: ${slugPreview || '-'}`}
+          </Text>
+        </ScrollView>
 
         <View style={styles.buttonRow}>
           <Pressable
@@ -113,7 +133,7 @@ function KelasFormContent({
           </Pressable>
         </View>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -149,12 +169,16 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: 540,
+    maxHeight: '90%',
     alignSelf: 'center',
     backgroundColor: '#FAF9F5',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 22,
     paddingTop: 12,
+  },
+  formScroll: {
+    flexGrow: 0,
   },
   dragHandle: {
     width: 38,

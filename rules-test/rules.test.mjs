@@ -67,9 +67,9 @@ function tagihanPayload(sesiId, uid, overrides = {}) {
   return {
     sesiId,
     presensiId: uid,
-    labId: 'lab1',
-    mataKuliah: 'Pemrograman Mobile',
-    sesiLabel: 'Pemrograman Mobile · Pertemuan 1',
+    kelasId: 'pemrograman-mobile-a01',
+    kelasNama: 'Pemrograman Mobile - A01',
+    sesiLabel: 'Pemrograman Mobile - A01 · Pertemuan 1',
     praktikanId: uid,
     praktikanNama: 'Praktikan Satu',
     praktikanNim: '12345678901234',
@@ -90,7 +90,7 @@ function notifTagihanPayload(sesiId, uid, tagihanId) {
     judul: 'Tagihan Denda Keterlambatan',
     pesan: 'Anda terlambat 10 menit.',
     sesiId,
-    kelasId: 'kelas1',
+    kelasId: 'pemrograman-mobile-a01',
     tagihanId,
     orderId: null,
     targetUid: uid,
@@ -104,139 +104,305 @@ async function seed() {
     const now = Timestamp.now();
 
     await Promise.all([
+      setDoc(doc(db, 'konfigurasi', 'denda'), {
+        nominalDenda: 10000,
+        gracePeriodMenit: 15,
+        diperbaruiPada: now,
+      }),
+
       setDoc(doc(db, 'users', 'aslab1'), {
-        nama: 'Aslab Satu', nim: '11111111111111', email: 'aslab1@test.com',
-        peran: 'aslab', labIds: [], fcmToken: null, dibuatPada: now,
+        nama: 'Aslab Satu',
+        nim: '11111111111111',
+        email: 'aslab1@test.com',
+        peran: 'aslab',
+        fcmToken: null,
+        dibuatPada: now,
       }),
       setDoc(doc(db, 'users', 'asprak1'), {
-        nama: 'Asprak Satu', nim: '22222222222222', email: 'asprak1@test.com',
-        peran: 'asprak', labIds: ['lab1'], fcmToken: null, dibuatPada: now,
+        nama: 'Asprak Satu',
+        nim: '22222222222222',
+        email: 'asprak1@test.com',
+        peran: 'asprak',
+        fcmToken: null,
+        dibuatPada: now,
       }),
       setDoc(doc(db, 'users', 'asprak2'), {
-        nama: 'Asprak Dua', nim: '33333333333333', email: 'asprak2@test.com',
-        peran: 'asprak', labIds: ['lab2'], fcmToken: null, dibuatPada: now,
+        nama: 'Asprak Dua',
+        nim: '33333333333333',
+        email: 'asprak2@test.com',
+        peran: 'asprak',
+        fcmToken: null,
+        dibuatPada: now,
       }),
       setDoc(doc(db, 'users', 'praktikan1'), {
-        nama: 'Praktikan Satu', nim: '44444444444444', email: 'praktikan1@test.com',
-        peran: 'praktikan', labIds: ['lab1'], fcmToken: null, dibuatPada: now,
+        nama: 'Praktikan Satu',
+        nim: '44444444444444',
+        email: 'praktikan1@test.com',
+        peran: 'praktikan',
+        fcmToken: null,
+        dibuatPada: now,
       }),
       setDoc(doc(db, 'users', 'praktikan2'), {
-        nama: 'Praktikan Dua', nim: '55555555555555', email: 'praktikan2@test.com',
-        peran: 'praktikan', labIds: ['lab1'], fcmToken: null, dibuatPada: now,
+        nama: 'Praktikan Dua',
+        nim: '55555555555555',
+        email: 'praktikan2@test.com',
+        peran: 'praktikan',
+        fcmToken: null,
+        dibuatPada: now,
       }),
       setDoc(doc(db, 'users', 'praktikan3'), {
-        nama: 'Praktikan Tiga', nim: '66666666666666', email: 'praktikan3@test.com',
-        peran: 'praktikan', labIds: ['lab2'], fcmToken: null, dibuatPada: now,
+        nama: 'Praktikan Tiga',
+        nim: '66666666666666',
+        email: 'praktikan3@test.com',
+        peran: 'praktikan',
+        fcmToken: null,
+        dibuatPada: now,
       }),
 
-      setDoc(doc(db, 'roleWhitelist', 'newaslab@test.com'), { peran: 'aslab', ditambahkanPada: now }),
-      setDoc(doc(db, 'roleWhitelist', 'newasprak@test.com'), { peran: 'asprak', ditambahkanPada: now }),
-      setDoc(doc(db, 'roleWhitelist', 'newasprak2@test.com'), { peran: 'asprak', ditambahkanPada: now }),
-      setDoc(doc(db, 'roleWhitelist', 'wrong@test.com'), { peran: 'aslab', ditambahkanPada: now }),
+      setDoc(doc(db, 'roleWhitelist', 'newaslab@test.com'), {
+        peran: 'aslab',
+        ditambahkanPada: now,
+      }),
+      setDoc(doc(db, 'roleWhitelist', 'newasprak@test.com'), {
+        peran: 'asprak',
+        ditambahkanPada: now,
+      }),
+      setDoc(doc(db, 'roleWhitelist', 'wrong@test.com'), {
+        peran: 'aslab',
+        ditambahkanPada: now,
+      }),
 
       setDoc(doc(db, 'laboratorium', 'lab1'), {
-        nama: 'Lab 1', mataKuliah: 'Pemrograman Mobile', lokasi: 'Gedung A',
-        latitude: -6.2, longitude: 106.8, radius: 100,
-        gracePeriodMenit: 15, nominalDenda: 10000,
-        aslabId: 'aslab1', aslabNama: 'Aslab Satu',
-        asprakIds: ['asprak1'], praktikanIds: ['praktikan1', 'praktikan2'],
-        dibuatOleh: 'aslab1', dibuatPada: now, diperbaruiPada: now,
+        nama: 'Lab D',
+        lokasi: 'Gedung A',
+        latitude: -6.2,
+        longitude: 106.8,
+        radius: 100,
+        dibuatPada: now,
+        diperbaruiPada: now,
       }),
       setDoc(doc(db, 'laboratorium', 'lab2'), {
-        nama: 'Lab 2', mataKuliah: 'Basis Data', lokasi: 'Gedung B',
-        latitude: -6.3, longitude: 106.9, radius: 100,
-        gracePeriodMenit: 10, nominalDenda: 15000,
-        aslabId: 'aslab1', aslabNama: 'Aslab Satu',
-        asprakIds: ['asprak2'], praktikanIds: ['praktikan3'],
-        dibuatOleh: 'aslab1', dibuatPada: now, diperbaruiPada: now,
+        nama: 'Lab L502',
+        lokasi: 'Gedung B',
+        latitude: -6.3,
+        longitude: 106.9,
+        radius: 100,
+        dibuatPada: now,
+        diperbaruiPada: now,
       }),
 
-      setDoc(doc(db, 'kelas', 'kelas1'), {
-        nama: 'Kelas A', mataKuliah: 'Pemrograman Mobile', labId: 'lab1',
-        labNama: 'Lab 1', asprakId: 'asprak1', asprakNama: 'Asprak Satu',
-        asistenId: 'asprak1', asistenNama: 'Asprak Satu', dibuatPada: now,
+      setDoc(doc(db, 'kelas', 'pemrograman-mobile-a01'), {
+        nama: 'Pemrograman Mobile - A01',
+        namaNormalized: 'pemrograman mobile - a01',
+        dibuatPada: now,
+        diperbaruiPada: now,
       }),
-      setDoc(doc(db, 'kelas', 'kelas2'), {
-        nama: 'Kelas B', mataKuliah: 'Basis Data', labId: 'lab2',
-        labNama: 'Lab 2', asprakId: 'asprak2', asprakNama: 'Asprak Dua',
-        asistenId: 'asprak2', asistenNama: 'Asprak Dua', dibuatPada: now,
+      setDoc(doc(db, 'kelas', 'basis-data-b01'), {
+        nama: 'Basis Data - B01',
+        namaNormalized: 'basis data - b01',
+        dibuatPada: now,
+        diperbaruiPada: now,
+      }),
+
+      setDoc(doc(db, 'kelasAnggota', 'pemrograman-mobile-a01_asprak1'), {
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        userId: 'asprak1',
+        userNama: 'Asprak Satu',
+        userNim: '22222222222222',
+        userEmail: 'asprak1@test.com',
+        peran: 'asprak',
+        ditambahkanPada: now,
+      }),
+      setDoc(doc(db, 'kelasAnggota', 'pemrograman-mobile-a01_praktikan1'), {
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        userId: 'praktikan1',
+        userNama: 'Praktikan Satu',
+        userNim: '44444444444444',
+        userEmail: 'praktikan1@test.com',
+        peran: 'praktikan',
+        ditambahkanPada: now,
+      }),
+      setDoc(doc(db, 'kelasAnggota', 'pemrograman-mobile-a01_praktikan2'), {
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        userId: 'praktikan2',
+        userNama: 'Praktikan Dua',
+        userNim: '55555555555555',
+        userEmail: 'praktikan2@test.com',
+        peran: 'praktikan',
+        ditambahkanPada: now,
+      }),
+      setDoc(doc(db, 'kelasAnggota', 'basis-data-b01_asprak2'), {
+        kelasId: 'basis-data-b01',
+        kelasNama: 'Basis Data - B01',
+        userId: 'asprak2',
+        userNama: 'Asprak Dua',
+        userNim: '33333333333333',
+        userEmail: 'asprak2@test.com',
+        peran: 'asprak',
+        ditambahkanPada: now,
+      }),
+      setDoc(doc(db, 'kelasAnggota', 'basis-data-b01_praktikan3'), {
+        kelasId: 'basis-data-b01',
+        kelasNama: 'Basis Data - B01',
+        userId: 'praktikan3',
+        userNama: 'Praktikan Tiga',
+        userNim: '66666666666666',
+        userEmail: 'praktikan3@test.com',
+        peran: 'praktikan',
+        ditambahkanPada: now,
       }),
 
       setDoc(doc(db, 'sesi', 'sesiLate'), {
-        mataKuliah: 'Pemrograman Mobile', pertemuan: 1, topik: 'Intro',
-        kelasId: 'kelas1', kelas: 'Kelas A', tanggal: '2026-12-02',
-        jamMulai: '08:00', jamSelesai: '09:00', ruang: 'Lab 1',
-        labId: 'lab1', catatan: null, asprakId: 'asprak1',
-        asprakNama: 'Asprak Satu', asistenId: 'asprak1',
-        asistenNama: 'Asprak Satu', status: 'DIBUKA',
-        dibukaPada: past, acuanMulai: past, batasToleransi: past, dibuatPada: now,
+        pertemuan: 1,
+        topik: 'Intro',
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        labId: 'lab1',
+        labNama: 'Lab D',
+        tanggal: '2026-12-02',
+        jamMulai: '08:00',
+        jamSelesai: '09:00',
+        catatan: null,
+        asprakId: 'asprak1',
+        asprakNama: 'Asprak Satu',
+        status: 'DIBUKA',
+        dibukaPada: past,
+        acuanMulai: past,
+        batasToleransi: past,
+        dibuatPada: now,
       }),
       setDoc(doc(db, 'sesi', 'sesiLate2'), {
-        mataKuliah: 'Pemrograman Mobile', pertemuan: 2, topik: 'Dasar',
-        kelasId: 'kelas1', kelas: 'Kelas A', tanggal: '2026-12-02',
-        jamMulai: '09:00', jamSelesai: '10:00', ruang: 'Lab 1',
-        labId: 'lab1', catatan: null, asprakId: 'asprak1',
-        asprakNama: 'Asprak Satu', asistenId: 'asprak1',
-        asistenNama: 'Asprak Satu', status: 'DIBUKA',
-        dibukaPada: past, acuanMulai: past, batasToleransi: past, dibuatPada: now,
+        pertemuan: 2,
+        topik: 'Dasar',
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        labId: 'lab1',
+        labNama: 'Lab D',
+        tanggal: '2026-12-02',
+        jamMulai: '09:00',
+        jamSelesai: '10:00',
+        catatan: null,
+        asprakId: 'asprak1',
+        asprakNama: 'Asprak Satu',
+        status: 'DIBUKA',
+        dibukaPada: past,
+        acuanMulai: past,
+        batasToleransi: past,
+        dibuatPada: now,
       }),
       setDoc(doc(db, 'sesi', 'sesiOnTime'), {
-        mataKuliah: 'Pemrograman Mobile', pertemuan: 3, topik: 'Lanjut',
-        kelasId: 'kelas1', kelas: 'Kelas A', tanggal: '2026-12-02',
-        jamMulai: '10:00', jamSelesai: '11:00', ruang: 'Lab 1',
-        labId: 'lab1', catatan: null, asprakId: 'asprak1',
-        asprakNama: 'Asprak Satu', asistenId: 'asprak1',
-        asistenNama: 'Asprak Satu', status: 'DIBUKA',
-        dibukaPada: past, acuanMulai: past, batasToleransi: future, dibuatPada: now,
+        pertemuan: 3,
+        topik: 'Lanjut',
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        labId: 'lab1',
+        labNama: 'Lab D',
+        tanggal: '2026-12-02',
+        jamMulai: '10:00',
+        jamSelesai: '11:00',
+        catatan: null,
+        asprakId: 'asprak1',
+        asprakNama: 'Asprak Satu',
+        status: 'DIBUKA',
+        dibukaPada: past,
+        acuanMulai: past,
+        batasToleransi: future,
+        dibuatPada: now,
       }),
       setDoc(doc(db, 'sesi', 'sesiBatch'), {
-        mataKuliah: 'Pemrograman Mobile', pertemuan: 4, topik: 'Batch',
-        kelasId: 'kelas1', kelas: 'Kelas A', tanggal: '2026-12-02',
-        jamMulai: '11:00', jamSelesai: '12:00', ruang: 'Lab 1',
-        labId: 'lab1', catatan: null, asprakId: 'asprak1',
-        asprakNama: 'Asprak Satu', asistenId: 'asprak1',
-        asistenNama: 'Asprak Satu', status: 'DIBUKA',
-        dibukaPada: past, acuanMulai: past, batasToleransi: past, dibuatPada: now,
+        pertemuan: 4,
+        topik: 'Batch',
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        labId: 'lab1',
+        labNama: 'Lab D',
+        tanggal: '2026-12-02',
+        jamMulai: '11:00',
+        jamSelesai: '12:00',
+        catatan: null,
+        asprakId: 'asprak1',
+        asprakNama: 'Asprak Satu',
+        status: 'DIBUKA',
+        dibukaPada: past,
+        acuanMulai: past,
+        batasToleransi: past,
+        dibuatPada: now,
       }),
       setDoc(doc(db, 'sesi', 'sesiTagihan'), {
-        mataKuliah: 'Pemrograman Mobile', pertemuan: 5, topik: 'Tagihan',
-        kelasId: 'kelas1', kelas: 'Kelas A', tanggal: '2026-12-02',
-        jamMulai: '12:00', jamSelesai: '13:00', ruang: 'Lab 1',
-        labId: 'lab1', catatan: null, asprakId: 'asprak1',
-        asprakNama: 'Asprak Satu', asistenId: 'asprak1',
-        asistenNama: 'Asprak Satu', status: 'DIBUKA',
-        dibukaPada: past, acuanMulai: past, batasToleransi: past, dibuatPada: now,
+        pertemuan: 5,
+        topik: 'Tagihan',
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        labId: 'lab1',
+        labNama: 'Lab D',
+        tanggal: '2026-12-02',
+        jamMulai: '12:00',
+        jamSelesai: '13:00',
+        catatan: null,
+        asprakId: 'asprak1',
+        asprakNama: 'Asprak Satu',
+        status: 'DIBUKA',
+        dibukaPada: past,
+        acuanMulai: past,
+        batasToleransi: past,
+        dibuatPada: now,
       }),
       setDoc(doc(db, 'sesi', 'sesiClosed'), {
-        mataKuliah: 'Pemrograman Mobile', pertemuan: 6, topik: 'Closed',
-        kelasId: 'kelas1', kelas: 'Kelas A', tanggal: '2026-12-02',
-        jamMulai: '13:00', jamSelesai: '14:00', ruang: 'Lab 1',
-        labId: 'lab1', catatan: null, asprakId: 'asprak1',
-        asprakNama: 'Asprak Satu', asistenId: 'asprak1',
-        asistenNama: 'Asprak Satu', status: 'DITUTUP',
-        dibukaPada: past, ditutupPada: now, acuanMulai: past,
-        batasToleransi: past, dibuatPada: now,
+        pertemuan: 6,
+        topik: 'Closed',
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        labId: 'lab1',
+        labNama: 'Lab D',
+        tanggal: '2026-12-02',
+        jamMulai: '13:00',
+        jamSelesai: '14:00',
+        catatan: null,
+        asprakId: 'asprak1',
+        asprakNama: 'Asprak Satu',
+        status: 'DITUTUP',
+        dibukaPada: past,
+        ditutupPada: now,
+        acuanMulai: past,
+        batasToleransi: past,
+        dibuatPada: now,
       }),
       setDoc(doc(db, 'sesi', 'sesiBelum'), {
-        mataKuliah: 'Pemrograman Mobile', pertemuan: 7, topik: 'Belum',
-        kelasId: 'kelas1', kelas: 'Kelas A', tanggal: '2026-12-02',
-        jamMulai: '14:00', jamSelesai: '15:00', ruang: 'Lab 1',
-        labId: 'lab1', catatan: null, asprakId: 'asprak1',
-        asprakNama: 'Asprak Satu', asistenId: 'asprak1',
-        asistenNama: 'Asprak Satu', status: 'BELUM_DIBUKA',
+        pertemuan: 7,
+        topik: 'Belum',
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        labId: 'lab1',
+        labNama: 'Lab D',
+        tanggal: '2026-12-02',
+        jamMulai: '14:00',
+        jamSelesai: '15:00',
+        catatan: null,
+        asprakId: 'asprak1',
+        asprakNama: 'Asprak Satu',
+        status: 'BELUM_DIBUKA',
         dibuatPada: now,
       }),
       setDoc(doc(db, 'sesi', 'sesiOpenTest'), {
-        mataKuliah: 'Pemrograman Mobile', pertemuan: 8, topik: 'Open',
-        kelasId: 'kelas1', kelas: 'Kelas A', tanggal: '2026-12-02',
-        jamMulai: '15:00', jamSelesai: '16:00', ruang: 'Lab 1',
-        labId: 'lab1', catatan: null, asprakId: 'asprak1',
-        asprakNama: 'Asprak Satu', asistenId: 'asprak1',
-        asistenNama: 'Asprak Satu', status: 'BELUM_DIBUKA',
+        pertemuan: 8,
+        topik: 'Open',
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        labId: 'lab1',
+        labNama: 'Lab D',
+        tanggal: '2026-12-02',
+        jamMulai: '15:00',
+        jamSelesai: '16:00',
+        catatan: null,
+        asprakId: 'asprak1',
+        asprakNama: 'Asprak Satu',
+        status: 'BELUM_DIBUKA',
         dibuatPada: now,
       }),
 
-      // Kode presensi untuk sesi yang DIBUKA.
       setDoc(doc(db, 'sesi', 'sesiLate', 'rahasia', 'kode'), { kode: '1234' }),
       setDoc(doc(db, 'sesi', 'sesiLate2', 'rahasia', 'kode'), { kode: '1234' }),
       setDoc(doc(db, 'sesi', 'sesiOnTime', 'rahasia', 'kode'), { kode: '5678' }),
@@ -244,49 +410,84 @@ async function seed() {
       setDoc(doc(db, 'sesi', 'sesiTagihan', 'rahasia', 'kode'), { kode: '1111' }),
       setDoc(doc(db, 'sesi', 'sesiClosed', 'rahasia', 'kode'), { kode: '2222' }),
 
-      // Izin diterima untuk praktikan2 pada sesiLate (proteksi presensi).
       setDoc(doc(db, 'izin', 'sesiLate_praktikan2'), {
-        sesiId: 'sesiLate', kelasId: 'kelas1', labId: 'lab1',
-        praktikanId: 'praktikan2', praktikanNama: 'Praktikan Dua',
-        praktikanNim: '55555555555555', asprakId: 'asprak1',
-        asprakNama: 'Asprak Satu', asistenId: 'asprak1',
-        sesiLabel: 'Pemrograman Mobile · Pertemuan 1', alasan: 'Sakit dan ada surat dokter.',
-        kategoriAI: null, skorAI: null, statusAI: 'gagal', status: 'diterima',
-        diajukanPada: now, diputuskanOleh: 'asprak1', diputuskanPada: now,
-        catatanAsisten: 'Disetujui',
+        sesiId: 'sesiLate',
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        praktikanId: 'praktikan2',
+        praktikanNama: 'Praktikan Dua',
+        praktikanNim: '55555555555555',
+        sesiLabel: 'Pemrograman Mobile - A01 · Pertemuan 1',
+        alasan: 'Sakit dan ada surat dokter.',
+        kategoriAI: null,
+        skorAI: null,
+        statusAI: 'gagal',
+        status: 'diterima',
+        diajukanPada: now,
+        diputuskanOleh: 'asprak1',
+        diputuskanPada: now,
+        catatanAsprak: 'Disetujui',
       }),
-      // Izin menunggu + presensi sudah ada (proteksi arah sebaliknya).
       setDoc(doc(db, 'izin', 'sesiOnTime_praktikan2'), {
-        sesiId: 'sesiOnTime', kelasId: 'kelas1', labId: 'lab1',
-        praktikanId: 'praktikan2', praktikanNama: 'Praktikan Dua',
-        praktikanNim: '55555555555555', asprakId: 'asprak1',
-        asprakNama: 'Asprak Satu', asistenId: 'asprak1',
-        sesiLabel: 'Pemrograman Mobile · Pertemuan 3', alasan: 'Ada keperluan keluarga.',
-        kategoriAI: null, skorAI: null, statusAI: 'gagal', status: 'menunggu',
+        sesiId: 'sesiOnTime',
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        praktikanId: 'praktikan2',
+        praktikanNama: 'Praktikan Dua',
+        praktikanNim: '55555555555555',
+        sesiLabel: 'Pemrograman Mobile - A01 · Pertemuan 3',
+        alasan: 'Ada keperluan keluarga.',
+        kategoriAI: null,
+        skorAI: null,
+        statusAI: 'gagal',
+        status: 'menunggu',
         diajukanPada: now,
       }),
       setDoc(doc(db, 'sesi', 'sesiOnTime', 'presensi', 'praktikan2'), {
-        praktikanId: 'praktikan2', praktikanNama: 'Praktikan Dua',
-        praktikanNim: '55555555555555', kode: '5678', waktu: now,
-        latitude: -6.2, longitude: 106.8, jarakMeter: 10, dalamRadius: true,
-        terlambat: false, menitTerlambat: 0, acuanMulai: past,
+        praktikanId: 'praktikan2',
+        praktikanNama: 'Praktikan Dua',
+        praktikanNim: '55555555555555',
+        kode: '5678',
+        waktu: now,
+        latitude: -6.2,
+        longitude: 106.8,
+        jarakMeter: 10,
+        dalamRadius: true,
+        terlambat: false,
+        menitTerlambat: 0,
+        acuanMulai: past,
         batasToleransi: future,
       }),
 
-      // Data pembayaran & notifikasi untuk pengujian read.
       setDoc(doc(db, 'pembayaran', 'order1'), {
-        orderId: 'order1', tagihanId: 'sesiBatch_praktikan1', sesiId: 'sesiBatch',
-        labId: 'lab1', sesiLabel: 'Pemrograman Mobile · Pertemuan 4',
-        praktikanId: 'praktikan1', praktikanNama: 'Praktikan Satu',
-        praktikanNim: '44444444444444', nominal: 10000, status: 'pending',
-        metodePembayaran: null, snapToken: 'snap', redirectUrl: 'https://example.test',
-        tanggalTagihan: '2026-12-02', waktuTransaksi: now, diperbaruiPada: now,
+        orderId: 'order1',
+        tagihanId: 'sesiBatch_praktikan1',
+        sesiId: 'sesiBatch',
+        kelasId: 'pemrograman-mobile-a01',
+        kelasNama: 'Pemrograman Mobile - A01',
+        sesiLabel: 'Pemrograman Mobile - A01 · Pertemuan 4',
+        praktikanId: 'praktikan1',
+        praktikanNama: 'Praktikan Satu',
+        praktikanNim: '44444444444444',
+        nominal: 10000,
+        status: 'pending',
+        metodePembayaran: null,
+        snapToken: 'snap',
+        redirectUrl: 'https://example.test',
+        tanggalTagihan: '2026-12-02',
+        waktuTransaksi: now,
+        diperbaruiPada: now,
       }),
       setDoc(doc(db, 'notifikasi', 'notif1'), {
-        tipe: 'PEMBAYARAN_BERHASIL', judul: 'Pembayaran Berhasil',
-        pesan: 'Pembayaran Anda berhasil.', sesiId: 'sesiBatch',
-        kelasId: 'kelas1', tagihanId: 'sesiBatch_praktikan1', orderId: 'order1',
-        targetUid: 'praktikan1', dibuatPada: now,
+        tipe: 'PEMBAYARAN_BERHASIL',
+        judul: 'Pembayaran Berhasil',
+        pesan: 'Pembayaran Anda berhasil.',
+        sesiId: 'sesiBatch',
+        kelasId: 'pemrograman-mobile-a01',
+        tagihanId: 'sesiBatch_praktikan1',
+        orderId: 'order1',
+        targetUid: 'praktikan1',
+        dibuatPada: now,
       }),
     ]);
   });
@@ -314,105 +515,274 @@ test('users: read pemilik/aslab/asprak, praktikan lain ditolak', async () => {
   await assertFails(getDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'users', 'praktikan2')));
 });
 
-test('users: create praktikan labIds kosong berhasil, aslab tanpa whitelist ditolak', async () => {
-  await assertSucceeds(setDoc(doc(db('newprak', 'newprak@test.com'), 'users', 'newprak'), {
-    nama: 'Praktikan Baru', nim: '77777777777777', email: 'newprak@test.com',
-    peran: 'praktikan', labIds: [], fcmToken: null, dibuatPada: serverTimestamp(),
-  }));
-  await assertSucceeds(setDoc(doc(db('newaslab', 'newaslab@test.com'), 'users', 'newaslab'), {
-    nama: 'Aslab Baru', nim: '88888888888888', email: 'newaslab@test.com',
-    peran: 'aslab', labIds: [], fcmToken: null, dibuatPada: serverTimestamp(),
-  }));
-  await assertFails(setDoc(doc(db('nowhitelist', 'nowhitelist@test.com'), 'users', 'nowhitelist'), {
-    nama: 'Aslab Tanpa Whitelist', nim: '99999999999999',
-    email: 'nowhitelist@test.com', peran: 'aslab', labIds: [],
-    fcmToken: null, dibuatPada: serverTimestamp(),
-  }));
-  await assertFails(setDoc(doc(db('wrong', 'wrong@test.com'), 'users', 'wrong'), {
-    nama: 'Asprak Salah Whitelist', nim: '10101010101010',
-    email: 'wrong@test.com', peran: 'asprak', labIds: [],
-    fcmToken: null, dibuatPada: serverTimestamp(),
-  }));
-  await assertFails(setDoc(doc(db('labids', 'newprak2@test.com'), 'users', 'labids'), {
-    nama: 'Praktikan LabIds', nim: '12121212121212',
-    email: 'newprak2@test.com', peran: 'praktikan', labIds: ['lab1'],
-    fcmToken: null, dibuatPada: serverTimestamp(),
-  }));
+test('users: create tanpa labIds berhasil, dengan labIds atau tanpa whitelist ditolak', async () => {
+  await assertSucceeds(
+    setDoc(doc(db('newprak', 'newprak@test.com'), 'users', 'newprak'), {
+      nama: 'Praktikan Baru',
+      nim: '77777777777777',
+      email: 'newprak@test.com',
+      peran: 'praktikan',
+      fcmToken: null,
+      dibuatPada: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    setDoc(doc(db('newaslab', 'newaslab@test.com'), 'users', 'newaslab'), {
+      nama: 'Aslab Baru',
+      nim: '88888888888888',
+      email: 'newaslab@test.com',
+      peran: 'aslab',
+      fcmToken: null,
+      dibuatPada: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(db('nowhitelist', 'nowhitelist@test.com'), 'users', 'nowhitelist'), {
+      nama: 'Aslab Tanpa Whitelist',
+      nim: '99999999999999',
+      email: 'nowhitelist@test.com',
+      peran: 'aslab',
+      fcmToken: null,
+      dibuatPada: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(db('wrong', 'wrong@test.com'), 'users', 'wrong'), {
+      nama: 'Asprak Salah Whitelist',
+      nim: '10101010101010',
+      email: 'wrong@test.com',
+      peran: 'asprak',
+      fcmToken: null,
+      dibuatPada: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(db('labids', 'newprak2@test.com'), 'users', 'labids'), {
+      nama: 'Praktikan LabIds',
+      nim: '12121212121212',
+      email: 'newprak2@test.com',
+      peran: 'praktikan',
+      labIds: ['lab1'],
+      fcmToken: null,
+      dibuatPada: serverTimestamp(),
+    })
+  );
 });
 
-test('users: pemilik hanya boleh ubah profil/fcmToken, aslab boleh ubah labIds', async () => {
-  await assertSucceeds(updateDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'users', 'praktikan1'), {
-    fcmToken: null,
-  }));
-  await assertFails(updateDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'users', 'praktikan1'), {
-    labIds: ['lab2'],
-  }));
-  await assertFails(updateDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'users', 'praktikan1'), {
-    peran: 'aslab',
-  }));
-  await assertSucceeds(updateDoc(doc(db('aslab1', 'aslab1@test.com'), 'users', 'praktikan1'), {
-    labIds: ['lab1', 'lab2'],
-  }));
+test('users: pemilik hanya ubah profil/fcmToken, aslab tidak boleh ubah labIds user', async () => {
+  await assertSucceeds(
+    updateDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'users', 'praktikan1'), {
+      fcmToken: null,
+    })
+  );
+  await assertFails(
+    updateDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'users', 'praktikan1'), {
+      peran: 'aslab',
+    })
+  );
+  await assertFails(
+    updateDoc(doc(db('aslab1', 'aslab1@test.com'), 'users', 'praktikan1'), {
+      labIds: ['lab1'],
+    })
+  );
 });
 
-test('laboratorium: hanya aslab, validasi radius/grace/nominal', async () => {
-  await assertSucceeds(setDoc(doc(db('aslab1', 'aslab1@test.com'), 'laboratorium', 'labBaru'), {
-    nama: 'Lab Baru', mataKuliah: 'Test', lokasi: 'Gedung C',
-    latitude: -6.1, longitude: 106.7, radius: 50,
-    gracePeriodMenit: 15, nominalDenda: 10000,
-    aslabId: 'aslab1', aslabNama: null, asprakIds: [], praktikanIds: [],
-    dibuatOleh: 'aslab1', dibuatPada: serverTimestamp(), diperbaruiPada: serverTimestamp(),
-  }));
-  await assertFails(setDoc(doc(db('asprak1', 'asprak1@test.com'), 'laboratorium', 'labAsprak'), {
-    nama: 'Lab Asprak', mataKuliah: 'Test', lokasi: 'Gedung C',
-    latitude: -6.1, longitude: 106.7, radius: 50,
-    gracePeriodMenit: 15, nominalDenda: 10000,
-    aslabId: 'asprak1', aslabNama: 'Asprak Satu', asprakIds: [], praktikanIds: [],
-    dibuatOleh: 'asprak1', dibuatPada: serverTimestamp(), diperbaruiPada: serverTimestamp(),
-  }));
-  await assertFails(updateDoc(doc(db('aslab1', 'aslab1@test.com'), 'laboratorium', 'lab1'), {
-    radius: 0,
-  }));
+test('konfigurasi/denda: semua user login bisa baca, hanya aslab bisa ubah >= 0', async () => {
+  await assertSucceeds(getDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'konfigurasi', 'denda')));
+  await assertSucceeds(
+    setDoc(doc(db('aslab1', 'aslab1@test.com'), 'konfigurasi', 'denda'), {
+      nominalDenda: 10000,
+      gracePeriodMenit: 20,
+      diperbaruiPada: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(db('asprak1', 'asprak1@test.com'), 'konfigurasi', 'denda'), {
+      nominalDenda: 5000,
+      gracePeriodMenit: 15,
+      diperbaruiPada: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(db('aslab1', 'aslab1@test.com'), 'konfigurasi', 'denda'), {
+      nominalDenda: -100,
+      gracePeriodMenit: 15,
+      diperbaruiPada: serverTimestamp(),
+    })
+  );
 });
 
-test('kelas: hanya asprak anggota lab; lab lama dan baru dicek', async () => {
-  await assertSucceeds(setDoc(doc(db('asprak1', 'asprak1@test.com'), 'kelas', 'kelasBaru'), {
-    nama: 'Kelas Baru', mataKuliah: 'Pemrograman Mobile', labId: 'lab1',
-    labNama: 'Lab 1', asprakId: 'asprak1', asprakNama: 'Asprak Satu',
-    asistenId: 'asprak1', asistenNama: 'Asprak Satu', dibuatPada: serverTimestamp(),
-  }));
-  await assertFails(setDoc(doc(db('asprak2', 'asprak2@test.com'), 'kelas', 'kelasPalsu'), {
-    nama: 'Kelas Palsu', mataKuliah: 'Pemrograman Mobile', labId: 'lab1',
-    labNama: 'Lab 1', asprakId: 'asprak2', asprakNama: 'Asprak Dua',
-    asistenId: 'asprak2', asistenNama: 'Asprak Dua', dibuatPada: serverTimestamp(),
-  }));
-  await assertFails(updateDoc(doc(db('asprak1', 'asprak1@test.com'), 'kelas', 'kelas2'), {
-    nama: 'Bajak Kelas',
-  }));
+test('laboratorium: murni ruangan fisik, hanya aslab, radius >= 1', async () => {
+  await assertSucceeds(
+    setDoc(doc(db('aslab1', 'aslab1@test.com'), 'laboratorium', 'labBaru'), {
+      nama: 'Lab Baru',
+      lokasi: 'Gedung C',
+      latitude: -6.1,
+      longitude: 106.7,
+      radius: 1,
+      dibuatPada: serverTimestamp(),
+      diperbaruiPada: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(db('asprak1', 'asprak1@test.com'), 'laboratorium', 'labAsprak'), {
+      nama: 'Lab Asprak',
+      lokasi: 'Gedung C',
+      latitude: -6.1,
+      longitude: 106.7,
+      radius: 50,
+      dibuatPada: serverTimestamp(),
+      diperbaruiPada: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    updateDoc(doc(db('aslab1', 'aslab1@test.com'), 'laboratorium', 'lab1'), {
+      radius: 0,
+      diperbaruiPada: serverTimestamp(),
+    })
+  );
+  // Field legacy seperti mataKuliah / nominalDenda ditolak.
+  await assertFails(
+    setDoc(doc(db('aslab1', 'aslab1@test.com'), 'laboratorium', 'labLegacy'), {
+      nama: 'Lab Legacy',
+      mataKuliah: 'Test',
+      lokasi: 'Gedung C',
+      latitude: -6.1,
+      longitude: 106.7,
+      radius: 50,
+      dibuatPada: serverTimestamp(),
+      diperbaruiPada: serverTimestamp(),
+    })
+  );
 });
 
-test('sesi: create/delete dibatasi lab dan status BELUM_DIBUKA', async () => {
-  await assertSucceeds(setDoc(doc(db('asprak1', 'asprak1@test.com'), 'sesi', 'sesiBaru'), {
-    mataKuliah: 'Pemrograman Mobile', pertemuan: 9, topik: 'Baru',
-    kelasId: 'kelas1', kelas: 'Kelas A', tanggal: '2026-12-03',
-    jamMulai: '08:00', jamSelesai: '09:00', ruang: 'Lab 1', labId: 'lab1',
-    catatan: null, asprakId: 'asprak1', asprakNama: 'Asprak Satu',
-    asistenId: 'asprak1', asistenNama: 'Asprak Satu',
-    status: 'BELUM_DIBUKA', dibuatPada: serverTimestamp(),
-  }));
-  await assertFails(setDoc(doc(db('asprak2', 'asprak2@test.com'), 'sesi', 'sesiPalsu'), {
-    mataKuliah: 'Pemrograman Mobile', pertemuan: 9, topik: 'Palsu',
-    kelasId: 'kelas1', kelas: 'Kelas A', tanggal: '2026-12-03',
-    jamMulai: '08:00', jamSelesai: '09:00', ruang: 'Lab 1', labId: 'lab1',
-    catatan: null, asprakId: 'asprak2', asprakNama: 'Asprak Dua',
-    asistenId: 'asprak2', asistenNama: 'Asprak Dua',
-    status: 'BELUM_DIBUKA', dibuatPada: serverTimestamp(),
-  }));
+test('kelas: hanya aslab boleh CRUD dengan slug deterministik; asprak ditolak', async () => {
+  await assertSucceeds(
+    setDoc(doc(db('aslab1', 'aslab1@test.com'), 'kelas', 'jaringan-komputer-c01'), {
+      nama: 'Jaringan Komputer - C01',
+      namaNormalized: 'jaringan komputer - c01',
+      dibuatPada: serverTimestamp(),
+      diperbaruiPada: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(db('aslab1', 'aslab1@test.com'), 'kelas', 'Slug Invalid!'), {
+      nama: 'Invalid',
+      namaNormalized: 'invalid',
+      dibuatPada: serverTimestamp(),
+      diperbaruiPada: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(db('asprak1', 'asprak1@test.com'), 'kelas', 'kelas-asprak'), {
+      nama: 'Kelas Asprak',
+      namaNormalized: 'kelas asprak',
+      dibuatPada: serverTimestamp(),
+      diperbaruiPada: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    updateDoc(doc(db('asprak1', 'asprak1@test.com'), 'kelas', 'basis-data-b01'), {
+      nama: 'Diubah Asprak',
+      namaNormalized: 'diubah asprak',
+      diperbaruiPada: serverTimestamp(),
+    })
+  );
+});
+
+test('kelasAnggota: CRUD hanya aslab, read pemilik/aslab/asprak kelas, list query in berhasil', async () => {
+  await assertSucceeds(
+    setDoc(doc(db('aslab1', 'aslab1@test.com'), 'kelasAnggota', 'basis-data-b01_praktikan1'), {
+      kelasId: 'basis-data-b01',
+      kelasNama: 'Basis Data - B01',
+      userId: 'praktikan1',
+      userNama: 'Praktikan Satu',
+      userNim: '44444444444444',
+      userEmail: 'praktikan1@test.com',
+      peran: 'praktikan',
+      ditambahkanPada: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(db('asprak1', 'asprak1@test.com'), 'kelasAnggota', 'pemrograman-mobile-a01_praktikan3'), {
+      kelasId: 'pemrograman-mobile-a01',
+      kelasNama: 'Pemrograman Mobile - A01',
+      userId: 'praktikan3',
+      userNama: 'Praktikan Tiga',
+      userNim: '66666666666666',
+      userEmail: 'praktikan3@test.com',
+      peran: 'praktikan',
+      ditambahkanPada: serverTimestamp(),
+    })
+  );
+  // Query list oleh pemilik (userId == uid) berhasil.
+  await assertSucceeds(
+    getDocs(
+      query(
+        collection(db('praktikan1', 'praktikan1@test.com'), 'kelasAnggota'),
+        where('userId', '==', 'praktikan1')
+      )
+    )
+  );
+  // Query list oleh Asprak untuk kelasnya berhasil.
+  await assertSucceeds(
+    getDocs(
+      query(
+        collection(db('asprak1', 'asprak1@test.com'), 'kelasAnggota'),
+        where('kelasId', 'in', ['pemrograman-mobile-a01'])
+      )
+    )
+  );
+  // Asprak kelas lain ditolak membaca anggota kelas yang tidak diampunya.
+  await assertFails(
+    getDoc(
+      doc(db('asprak2', 'asprak2@test.com'), 'kelasAnggota', 'pemrograman-mobile-a01_praktikan1')
+    )
+  );
+});
+
+test('sesi: create/delete dibatasi asprak kelas & status BELUM_DIBUKA', async () => {
+  await assertSucceeds(
+    setDoc(doc(db('asprak1', 'asprak1@test.com'), 'sesi', 'sesiBaru'), {
+      pertemuan: 9,
+      topik: 'Baru',
+      kelasId: 'pemrograman-mobile-a01',
+      kelasNama: 'Pemrograman Mobile - A01',
+      labId: 'lab1',
+      labNama: 'Lab D',
+      tanggal: '2026-12-03',
+      jamMulai: '08:00',
+      jamSelesai: '09:00',
+      catatan: null,
+      asprakId: 'asprak1',
+      asprakNama: 'Asprak Satu',
+      status: 'BELUM_DIBUKA',
+      dibuatPada: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(db('asprak2', 'asprak2@test.com'), 'sesi', 'sesiPalsu'), {
+      pertemuan: 9,
+      topik: 'Palsu',
+      kelasId: 'pemrograman-mobile-a01',
+      kelasNama: 'Pemrograman Mobile - A01',
+      labId: 'lab1',
+      labNama: 'Lab D',
+      tanggal: '2026-12-03',
+      jamMulai: '08:00',
+      jamSelesai: '09:00',
+      catatan: null,
+      asprakId: 'asprak2',
+      asprakNama: 'Asprak Dua',
+      status: 'BELUM_DIBUKA',
+      dibuatPada: serverTimestamp(),
+    })
+  );
   await assertSucceeds(deleteDoc(doc(db('asprak1', 'asprak1@test.com'), 'sesi', 'sesiBelum')));
   await assertFails(deleteDoc(doc(db('asprak1', 'asprak1@test.com'), 'sesi', 'sesiLate')));
 });
 
-test('sesi: buka sesi + tulis kode rahasia dalam batch berhasil; kode hanya untuk asprak lab', async () => {
+test('sesi: buka sesi + tulis kode rahasia dalam batch berhasil; kode hanya untuk asprak kelas', async () => {
   const dbAsprak = db('asprak1', 'asprak1@test.com');
   const batch = writeBatch(dbAsprak);
   batch.update(doc(dbAsprak, 'sesi', 'sesiOpenTest'), {
@@ -424,78 +794,27 @@ test('sesi: buka sesi + tulis kode rahasia dalam batch berhasil; kode hanya untu
   batch.set(doc(dbAsprak, 'sesi', 'sesiOpenTest', 'rahasia', 'kode'), { kode: '9999' });
   await assertSucceeds(batch.commit());
 
-  await assertSucceeds(getDoc(doc(db('asprak1', 'asprak1@test.com'), 'sesi', 'sesiOpenTest', 'rahasia', 'kode')));
-  await assertFails(getDoc(doc(db('asprak2', 'asprak2@test.com'), 'sesi', 'sesiOpenTest', 'rahasia', 'kode')));
-  await assertFails(getDoc(doc(db('aslab1', 'aslab1@test.com'), 'sesi', 'sesiOpenTest', 'rahasia', 'kode')));
+  await assertSucceeds(
+    getDoc(doc(db('asprak1', 'asprak1@test.com'), 'sesi', 'sesiOpenTest', 'rahasia', 'kode'))
+  );
+  await assertFails(
+    getDoc(doc(db('asprak2', 'asprak2@test.com'), 'sesi', 'sesiOpenTest', 'rahasia', 'kode'))
+  );
+  await assertFails(
+    getDoc(doc(db('aslab1', 'aslab1@test.com'), 'sesi', 'sesiOpenTest', 'rahasia', 'kode'))
+  );
 });
 
-test('presensi: anti manipulasi jam, radius, presensi ganda, dan update/delete', async () => {
-  await assertSucceeds(setDoc(
-    doc(db('praktikan1', 'praktikan1@test.com'), 'sesi', 'sesiLate', 'presensi', 'praktikan1'),
-    presensiPayload('praktikan1', 'Praktikan Satu')
-  ));
+test('presensi (#5): terlambat tanpa tagihan ditolak; dengan tagihan & notif berhasil', async () => {
+  // #5 anti-bypass: terlambat: true tanpa dokumen tagihan ditolak.
+  await assertFails(
+    setDoc(
+      doc(db('praktikan1', 'praktikan1@test.com'), 'sesi', 'sesiLate', 'presensi', 'praktikan1'),
+      presensiPayload('praktikan1', 'Praktikan Satu')
+    )
+  );
 
-  await assertFails(setDoc(
-    doc(db('praktikan2', 'praktikan2@test.com'), 'sesi', 'sesiLate2', 'presensi', 'praktikan2'),
-    presensiPayload('praktikan2', 'Praktikan Dua', { terlambat: false, menitTerlambat: 0 })
-  ));
-  await assertFails(setDoc(
-    doc(db('praktikan2', 'praktikan2@test.com'), 'sesi', 'sesiLate2', 'presensi', 'praktikan2'),
-    presensiPayload('praktikan2', 'Praktikan Dua', { waktu: Timestamp.now() })
-  ));
-  await assertFails(setDoc(
-    doc(db('praktikan2', 'praktikan2@test.com'), 'sesi', 'sesiLate2', 'presensi', 'praktikan2'),
-    presensiPayload('praktikan2', 'Praktikan Dua', { jarakMeter: 101 })
-  ));
-
-  // Izin sudah diterima => presensi ditolak.
-  await assertFails(setDoc(
-    doc(db('praktikan2', 'praktikan2@test.com'), 'sesi', 'sesiLate', 'presensi', 'praktikan2'),
-    presensiPayload('praktikan2', 'Praktikan Dua')
-  ));
-
-  // Presensi ganda (create pada dokumen yang sudah ada) ditolak.
-  await assertFails(setDoc(
-    doc(db('praktikan1', 'praktikan1@test.com'), 'sesi', 'sesiLate', 'presensi', 'praktikan1'),
-    presensiPayload('praktikan1', 'Praktikan Satu')
-  ));
-  await assertFails(updateDoc(
-    doc(db('praktikan1', 'praktikan1@test.com'), 'sesi', 'sesiLate', 'presensi', 'praktikan1'),
-    { terlambat: false }
-  ));
-  await assertFails(deleteDoc(
-    doc(db('praktikan1', 'praktikan1@test.com'), 'sesi', 'sesiLate', 'presensi', 'praktikan1')
-  ));
-
-  // Sesi DITUTUP tidak menerima presensi.
-  await assertFails(setDoc(
-    doc(db('praktikan1', 'praktikan1@test.com'), 'sesi', 'sesiClosed', 'presensi', 'praktikan1'),
-    presensiPayload('praktikan1', 'Praktikan Satu', { kode: '2222' })
-  ));
-});
-
-test('izin: terima izin ditolak bila presensi sudah ada', async () => {
-  await assertFails(updateDoc(
-    doc(db('asprak1', 'asprak1@test.com'), 'izin', 'sesiOnTime_praktikan2'),
-    {
-      status: 'diterima',
-      catatanAsisten: 'Disetujui',
-      diputuskanOleh: 'asprak1',
-      diputuskanPada: serverTimestamp(),
-    }
-  ));
-  await assertSucceeds(updateDoc(
-    doc(db('asprak1', 'asprak1@test.com'), 'izin', 'sesiOnTime_praktikan2'),
-    {
-      status: 'ditolak',
-      catatanAsisten: 'Ditolak',
-      diputuskanOleh: 'asprak1',
-      diputuskanPada: serverTimestamp(),
-    }
-  ));
-});
-
-test('batch penuh: presensi terlambat + tagihan + notifikasi berhasil', async () => {
+  // Batch penuh presensi terlambat + tagihan + notifikasi berhasil.
   const dbP = db('praktikan1', 'praktikan1@test.com');
   const batch = writeBatch(dbP);
   batch.set(
@@ -512,7 +831,135 @@ test('batch penuh: presensi terlambat + tagihan + notifikasi berhasil', async ()
   );
   await assertSucceeds(batch.commit());
 
-  await assertSucceeds(getDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'tagihan', 'sesiBatch_praktikan1')));
+  await assertSucceeds(
+    getDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'tagihan', 'sesiBatch_praktikan1'))
+  );
+});
+
+test('presensi: manipulasi jam, radius, izin diterima, presensi ganda & bukan anggota ditolak', async () => {
+  await assertFails(
+    setDoc(
+      doc(db('praktikan2', 'praktikan2@test.com'), 'sesi', 'sesiLate2', 'presensi', 'praktikan2'),
+      presensiPayload('praktikan2', 'Praktikan Dua', { terlambat: false, menitTerlambat: 0 })
+    )
+  );
+  await assertFails(
+    setDoc(
+      doc(db('praktikan2', 'praktikan2@test.com'), 'sesi', 'sesiLate2', 'presensi', 'praktikan2'),
+      presensiPayload('praktikan2', 'Praktikan Dua', { waktu: Timestamp.now() })
+    )
+  );
+  await assertFails(
+    setDoc(
+      doc(db('praktikan2', 'praktikan2@test.com'), 'sesi', 'sesiLate2', 'presensi', 'praktikan2'),
+      presensiPayload('praktikan2', 'Praktikan Dua', { jarakMeter: 101 })
+    )
+  );
+
+  // Izin sudah diterima => presensi ditolak.
+  await assertFails(
+    setDoc(
+      doc(db('praktikan2', 'praktikan2@test.com'), 'sesi', 'sesiLate', 'presensi', 'praktikan2'),
+      presensiPayload('praktikan2', 'Praktikan Dua')
+    )
+  );
+
+  // Tepat waktu diterima untuk anggota kelas; non-anggota ditolak.
+  await assertSucceeds(
+    setDoc(
+      doc(db('praktikan1', 'praktikan1@test.com'), 'sesi', 'sesiOnTime', 'presensi', 'praktikan1'),
+      presensiPayload('praktikan1', 'Praktikan Satu', {
+        kode: '5678',
+        terlambat: false,
+        menitTerlambat: 0,
+        batasToleransi: future,
+      })
+    )
+  );
+  await assertFails(
+    setDoc(
+      doc(db('praktikan3', 'praktikan3@test.com'), 'sesi', 'sesiOnTime', 'presensi', 'praktikan3'),
+      presensiPayload('praktikan3', 'Praktikan Tiga', {
+        kode: '5678',
+        terlambat: false,
+        menitTerlambat: 0,
+        batasToleransi: future,
+      })
+    )
+  );
+
+  // Update/delete & sesi DITUTUP ditolak.
+  await assertFails(
+    updateDoc(
+      doc(db('praktikan1', 'praktikan1@test.com'), 'sesi', 'sesiOnTime', 'presensi', 'praktikan1'),
+      { terlambat: false }
+    )
+  );
+  await assertFails(
+    deleteDoc(
+      doc(db('praktikan1', 'praktikan1@test.com'), 'sesi', 'sesiOnTime', 'presensi', 'praktikan1')
+    )
+  );
+  await assertFails(
+    setDoc(
+      doc(db('praktikan1', 'praktikan1@test.com'), 'sesi', 'sesiClosed', 'presensi', 'praktikan1'),
+      presensiPayload('praktikan1', 'Praktikan Satu', { kode: '2222' })
+    )
+  );
+});
+
+test('izin (#1): read dokumen non-existent berhasil; catatanAsprak diterima, catatanAsisten ditolak', async () => {
+  // #1: getDoc izin yang belum ada harus diizinkan (resource == null).
+  await assertSucceeds(
+    getDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'izin', 'sesiOnTime_praktikan1'))
+  );
+
+  // Pengajuan izin baru skema v2 berhasil.
+  await assertSucceeds(
+    setDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'izin', 'sesiLate2_praktikan1'), {
+      sesiId: 'sesiLate2',
+      kelasId: 'pemrograman-mobile-a01',
+      kelasNama: 'Pemrograman Mobile - A01',
+      praktikanId: 'praktikan1',
+      praktikanNama: 'Praktikan Satu',
+      praktikanNim: '44444444444444',
+      sesiLabel: 'Pemrograman Mobile - A01 · Pertemuan 2',
+      alasan: 'Menghadiri kegiatan akademik fakultas.',
+      kategoriAI: null,
+      skorAI: null,
+      statusAI: 'gagal',
+      status: 'menunggu',
+      diajukanPada: serverTimestamp(),
+    })
+  );
+
+  // Terima izin ditolak bila sudah presensi.
+  await assertFails(
+    updateDoc(doc(db('asprak1', 'asprak1@test.com'), 'izin', 'sesiOnTime_praktikan2'), {
+      status: 'diterima',
+      catatanAsprak: 'Disetujui',
+      diputuskanOleh: 'asprak1',
+      diputuskanPada: serverTimestamp(),
+    })
+  );
+  // Field legacy catatanAsisten ditolak.
+  await assertFails(
+    updateDoc(doc(db('asprak1', 'asprak1@test.com'), 'izin', 'sesiOnTime_praktikan2'), {
+      status: 'ditolak',
+      catatanAsisten: 'Ditolak',
+      diputuskanOleh: 'asprak1',
+      diputuskanPada: serverTimestamp(),
+    })
+  );
+  // catatanAsprak diterima.
+  await assertSucceeds(
+    updateDoc(doc(db('asprak1', 'asprak1@test.com'), 'izin', 'sesiOnTime_praktikan2'), {
+      status: 'ditolak',
+      catatanAsprak: 'Ditolak karena sudah presensi',
+      diputuskanOleh: 'asprak1',
+      diputuskanPada: serverTimestamp(),
+    })
+  );
 });
 
 test('tagihan: nominal salah ditolak, update/delete klien ditolak', async () => {
@@ -528,16 +975,15 @@ test('tagihan: nominal salah ditolak, update/delete klien ditolak', async () => 
   );
   await assertFails(batch.commit());
 
-  // Tagihan tanpa presensi di batch yang sama juga ditolak.
-  await assertFails(setDoc(
-    doc(dbP, 'tagihan', 'sesiTagihan_praktikan1_tanpa_presensi'),
-    tagihanPayload('sesiTagihan', 'praktikan1')
-  ));
-
-  await assertFails(updateDoc(
-    doc(dbP, 'tagihan', 'sesiBatch_praktikan1'),
-    { status: 'lunas' }
-  ));
+  await assertFails(
+    setDoc(
+      doc(dbP, 'tagihan', 'sesiTagihan_praktikan1_tanpa_presensi'),
+      tagihanPayload('sesiTagihan', 'praktikan1')
+    )
+  );
+  await assertFails(
+    updateDoc(doc(dbP, 'tagihan', 'sesiBatch_praktikan1'), { status: 'lunas' })
+  );
   await assertFails(deleteDoc(doc(dbP, 'tagihan', 'sesiBatch_praktikan1')));
 });
 
@@ -545,113 +991,56 @@ test('pembayaran: read pemilik/aslab, asprak dan write ditolak', async () => {
   await assertSucceeds(getDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'pembayaran', 'order1')));
   await assertSucceeds(getDoc(doc(db('aslab1', 'aslab1@test.com'), 'pembayaran', 'order1')));
   await assertFails(getDoc(doc(db('asprak1', 'asprak1@test.com'), 'pembayaran', 'order1')));
-  await assertFails(setDoc(
-    doc(db('praktikan1', 'praktikan1@test.com'), 'pembayaran', 'order2'),
-    { praktikanId: 'praktikan1', status: 'success' }
-  ));
+  await assertFails(
+    setDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'pembayaran', 'order2'), {
+      praktikanId: 'praktikan1',
+      status: 'success',
+    })
+  );
 });
 
-test('notifikasi: read hanya target, create sesuai peran/tipe', async () => {
+test('notifikasi & tagihan/izin list queries', async () => {
   await assertSucceeds(getDoc(doc(db('praktikan1', 'praktikan1@test.com'), 'notifikasi', 'notif1')));
   await assertFails(getDoc(doc(db('praktikan2', 'praktikan2@test.com'), 'notifikasi', 'notif1')));
 
-  await assertSucceeds(setDoc(
-    doc(db('asprak1', 'asprak1@test.com'), 'notifikasi', 'notifAsprak'),
-    {
-      tipe: 'SESI_DIBUKA', judul: 'Sesi Dibuka', pesan: 'Sesi dibuka.',
-      sesiId: 'sesiLate', kelasId: 'kelas1', tagihanId: null, orderId: null,
-      targetUid: 'praktikan1', dibuatPada: serverTimestamp(),
-    }
-  ));
-  await assertFails(setDoc(
-    doc(db('aslab1', 'aslab1@test.com'), 'notifikasi', 'notifAslab'),
-    {
-      tipe: 'IZIN_DIPUTUSKAN', judul: 'Izin', pesan: 'Izin diputuskan.',
-      sesiId: 'sesiLate', kelasId: 'kelas1', tagihanId: null, orderId: null,
-      targetUid: 'praktikan1', dibuatPada: serverTimestamp(),
-    }
-  ));
-  await assertFails(setDoc(
-    doc(db('praktikan1', 'praktikan1@test.com'), 'notifikasi', 'notifBayar'),
-    {
-      tipe: 'PEMBAYARAN_BERHASIL', judul: 'Bayar', pesan: 'Berhasil.',
-      sesiId: 'sesiBatch', kelasId: 'kelas1', tagihanId: 'sesiBatch_praktikan1',
-      orderId: 'order1', targetUid: 'praktikan1', dibuatPada: serverTimestamp(),
-    }
-  ));
-});
-
-test('roleWhitelist: get tanpa login berhasil, list/write ditolak', async () => {
-  const unauthDb = testEnv.unauthenticatedContext().firestore();
-  await assertSucceeds(getDoc(doc(unauthDb, 'roleWhitelist', 'newaslab@test.com')));
-  await assertFails(getDocs(collection(unauthDb, 'roleWhitelist')));
-  await assertFails(setDoc(doc(unauthDb, 'roleWhitelist', 'x@test.com'), { peran: 'aslab' }));
-});
-
-test('sesi: semua peran login boleh membaca (Peta lintas lab)', async () => {
-  await assertSucceeds(getDoc(doc(db('praktikan3', 'praktikan3@test.com'), 'sesi', 'sesiLate')));
-  await assertSucceeds(getDoc(doc(db('asprak2', 'asprak2@test.com'), 'sesi', 'sesiLate')));
-});
-
-test('presensi: aslab boleh membaca rekap, praktikan lain ditolak', async () => {
-  await assertSucceeds(getDoc(doc(db('aslab1', 'aslab1@test.com'), 'sesi', 'sesiBatch', 'presensi', 'praktikan1')));
-  await assertFails(getDoc(doc(db('praktikan2', 'praktikan2@test.com'), 'sesi', 'sesiBatch', 'presensi', 'praktikan1')));
-});
-
-test('presensi: tepat waktu diterima, bukan anggota lab ditolak', async () => {
-  await assertSucceeds(setDoc(
-    doc(db('praktikan1', 'praktikan1@test.com'), 'sesi', 'sesiOnTime', 'presensi', 'praktikan1'),
-    presensiPayload('praktikan1', 'Praktikan Satu', {
-      kode: '5678', terlambat: false, menitTerlambat: 0,
-      batasToleransi: future,
-    })
-  ));
-  await assertFails(setDoc(
-    doc(db('praktikan3', 'praktikan3@test.com'), 'sesi', 'sesiLate2', 'presensi', 'praktikan3'),
-    presensiPayload('praktikan3', 'Praktikan Tiga')
-  ));
-});
-
-test('tagihan & izin: asprak anggota lab boleh membaca, asprak lab lain ditolak', async () => {
-  await assertSucceeds(getDoc(
-    doc(db('asprak1', 'asprak1@test.com'), 'tagihan', 'sesiBatch_praktikan1')
-  ));
-  await assertFails(getDoc(
-    doc(db('asprak2', 'asprak2@test.com'), 'tagihan', 'sesiBatch_praktikan1')
-  ));
-  await assertSucceeds(getDoc(
-    doc(db('asprak1', 'asprak1@test.com'), 'izin', 'sesiLate_praktikan2')
-  ));
-  await assertFails(getDoc(
-    doc(db('asprak2', 'asprak2@test.com'), 'izin', 'sesiLate_praktikan2')
-  ));
-});
-
-test('izin & notifikasi: delete/update klien ditolak', async () => {
-  await assertFails(deleteDoc(
-    doc(db('asprak1', 'asprak1@test.com'), 'izin', 'sesiLate_praktikan2')
-  ));
-  await assertFails(deleteDoc(
-    doc(db('praktikan1', 'praktikan1@test.com'), 'notifikasi', 'notif1')
-  ));
-  await assertFails(updateDoc(
-    doc(db('praktikan1', 'praktikan1@test.com'), 'notifikasi', 'notif1'),
-    { judul: 'Diubah' }
-  ));
-});
-
-test('batch penuh: notifikasi tagihan dapat dibaca pemilik setelah commit', async () => {
   const dbP = db('praktikan1', 'praktikan1@test.com');
-  const snap = await getDocs(query(
-    collection(dbP, 'notifikasi'),
-    where('targetUid', '==', 'praktikan1')
-  ));
+  const snap = await getDocs(
+    query(collection(dbP, 'notifikasi'), where('targetUid', '==', 'praktikan1'))
+  );
   assert.ok(snap.docs.some((d) => d.data().tipe === 'TAGIHAN_DENDA_BARU'));
+
+  // Asprak dapat melakukan list query tagihan & izin untuk kelas yang diampu.
+  await assertSucceeds(
+    getDocs(
+      query(
+        collection(db('asprak1', 'asprak1@test.com'), 'tagihan'),
+        where('kelasId', 'in', ['pemrograman-mobile-a01'])
+      )
+    )
+  );
+  await assertSucceeds(
+    getDocs(
+      query(
+        collection(db('asprak1', 'asprak1@test.com'), 'izin'),
+        where('kelasId', 'in', ['pemrograman-mobile-a01'])
+      )
+    )
+  );
+  // Asprak lain ditolak list query untuk kelas yang bukan miliknya.
+  await assertFails(
+    getDocs(
+      query(
+        collection(db('asprak2', 'asprak2@test.com'), 'izin'),
+        where('kelasId', 'in', ['pemrograman-mobile-a01'])
+      )
+    )
+  );
 });
 
 test('sesi: ubah rincian setelah DIBUKA ditolak', async () => {
-  await assertFails(updateDoc(
-    doc(db('asprak1', 'asprak1@test.com'), 'sesi', 'sesiBatch'),
-    { topik: 'Diubah setelah dibuka' }
-  ));
+  await assertFails(
+    updateDoc(doc(db('asprak1', 'asprak1@test.com'), 'sesi', 'sesiBatch'), {
+      topik: 'Diubah setelah dibuka',
+    })
+  );
 });

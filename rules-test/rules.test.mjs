@@ -12,6 +12,7 @@ import {
 import {
   Timestamp,
   collection,
+  collectionGroup,
   deleteDoc,
   doc,
   getDoc,
@@ -1042,5 +1043,34 @@ test('sesi: ubah rincian setelah DIBUKA ditolak', async () => {
     updateDoc(doc(db('asprak1', 'asprak1@test.com'), 'sesi', 'sesiBatch'), {
       topik: 'Diubah setelah dibuka',
     })
+  );
+});
+
+test('collectionGroup presensi: praktikan hanya baca milik sendiri; aslab baca semua', async () => {
+  const snapPrak1 = await assertSucceeds(
+    getDocs(
+      query(
+        collectionGroup(db('praktikan1', 'praktikan1@test.com'), 'presensi'),
+        where('praktikanId', '==', 'praktikan1')
+      )
+    )
+  );
+  assert.ok(snapPrak1.size >= 1);
+
+  await assertFails(
+    getDocs(
+      query(
+        collectionGroup(db('praktikan1', 'praktikan1@test.com'), 'presensi'),
+        where('praktikanId', '==', 'praktikan2')
+      )
+    )
+  );
+
+  await assertFails(
+    getDocs(collectionGroup(db('praktikan1', 'praktikan1@test.com'), 'presensi'))
+  );
+
+  await assertSucceeds(
+    getDocs(collectionGroup(db('aslab1', 'aslab1@test.com'), 'presensi'))
   );
 });

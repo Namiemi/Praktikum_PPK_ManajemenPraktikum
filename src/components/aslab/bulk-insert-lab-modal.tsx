@@ -6,8 +6,11 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -18,13 +21,13 @@ import {
   BulkPreviewList,
   FieldDescriptor,
 } from '@/components/aslab/bulk-preview-list';
-import { KeyboardAwareScroll } from '@/components/keyboard-aware-scroll';
 import {
   BarisPreview,
   konversiBarisLabKeInput,
   useBulkImportActions,
   validasiBarisBulkLab,
 } from '@/hooks/use-aslab-bulk';
+import { useAndroidKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { BarisBulkLaboratorium } from '@/services';
 import { Laboratorium, LaboratoriumInput } from '@/types';
 
@@ -66,6 +69,7 @@ function BulkInsertLabContent({
   onClose,
 }: Omit<BulkInsertLabModalProps, 'visible'>) {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useAndroidKeyboardHeight();
   const {
     statusPesan,
     errorFile,
@@ -139,7 +143,13 @@ function BulkInsertLabContent({
   };
 
   return (
-    <View style={styles.backdrop}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[
+        styles.backdrop,
+        keyboardHeight > 0 && { paddingBottom: keyboardHeight },
+      ]}
+    >
       <Pressable style={styles.backdropDismiss} onPress={onClose} />
       <View
         style={[
@@ -151,11 +161,11 @@ function BulkInsertLabContent({
         <Text style={styles.title}>Bulk Insert Ruangan Lab</Text>
         <View style={styles.divider} />
 
-        <KeyboardAwareScroll
-          containerStyle={styles.scroll}
+        <ScrollView
+          style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
-          keyboardVerticalOffset={64}
+          keyboardShouldPersistTaps="handled"
         >
           <Text style={styles.label}>
             Kolom: nama_lab, lokasi, latitude, longitude, radius_meter
@@ -213,7 +223,7 @@ function BulkInsertLabContent({
             onTerimaSemuaValid={handleTerimaSemuaValid}
             disabled={submitting}
           />
-        </KeyboardAwareScroll>
+        </ScrollView>
 
         <View style={styles.footerRow}>
           <Pressable
@@ -242,7 +252,7 @@ function BulkInsertLabContent({
           </Pressable>
         </View>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

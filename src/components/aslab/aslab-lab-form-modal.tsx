@@ -8,8 +8,11 @@ import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -28,7 +31,7 @@ import {
   StatusIzinPerangkat,
 } from '@/components/device-permission-banner';
 import { MapPinIcon } from '@/components/icons/praktikum-theme-icons';
-import { KeyboardAwareScroll } from '@/components/keyboard-aware-scroll';
+import { useAndroidKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { KoordinatTitik, Laboratorium, LaboratoriumInput } from '@/types';
 import {
   validateKoordinat,
@@ -81,6 +84,7 @@ function AslabLabFormContent({
   onClose,
 }: Omit<AslabLabFormModalProps, 'visible'>) {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useAndroidKeyboardHeight();
   const mapRef = useRef<MapView>(null);
   const [isMapInteracting, setIsMapInteracting] = useState(false);
 
@@ -173,7 +177,13 @@ function AslabLabFormContent({
   };
 
   return (
-    <View style={styles.backdrop}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[
+        styles.backdrop,
+        keyboardHeight > 0 && { paddingBottom: keyboardHeight },
+      ]}
+    >
       <Pressable style={styles.backdropDismiss} onPress={onClose} />
       <View
         style={[
@@ -187,12 +197,12 @@ function AslabLabFormContent({
         </Text>
         <View style={styles.divider} />
 
-        <KeyboardAwareScroll
-          containerStyle={styles.formScroll}
+        <ScrollView
+          style={styles.formScroll}
           contentContainerStyle={styles.formScrollContent}
           scrollEnabled={!isMapInteracting}
           showsVerticalScrollIndicator={false}
-          keyboardVerticalOffset={64}
+          keyboardShouldPersistTaps="handled"
         >
           {errorMessage ? (
             <View style={styles.errorBanner}>
@@ -371,7 +381,7 @@ function AslabLabFormContent({
               <Text style={styles.fieldError}>{errors.radius}</Text>
             ) : null}
           </View>
-        </KeyboardAwareScroll>
+        </ScrollView>
 
         <View style={styles.buttonRow}>
           <Pressable
@@ -404,7 +414,7 @@ function AslabLabFormContent({
           </Pressable>
         </View>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

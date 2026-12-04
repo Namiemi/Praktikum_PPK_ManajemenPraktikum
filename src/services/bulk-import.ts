@@ -18,14 +18,12 @@ export interface BarisBulkLaboratorium {
   latitude: string;
   longitude: string;
   radius_meter: string;
-  grace_period_menit: string;
-  nominal_denda: string;
 }
 
 export interface BarisBulkAnggota {
-  email: string;
-  nim: string;
   nama: string;
+  nim: string;
+  email: string;
 }
 
 export type BarisBulkImport = BarisBulkLaboratorium | BarisBulkAnggota;
@@ -37,7 +35,7 @@ export interface HasilParseBulk<T extends BarisBulkImport> {
   error: string[];
 }
 
-/** Kolom template sesuai §6.3 sprint-4.md. */
+/** Kolom template v2: ruangan lab (5 kolom) & anggota kelas (3 kolom, match email). */
 export const KOLOM_BULK: Record<JenisBulkImport, readonly string[]> = {
   laboratorium: [
     'nama_lab',
@@ -45,11 +43,9 @@ export const KOLOM_BULK: Record<JenisBulkImport, readonly string[]> = {
     'latitude',
     'longitude',
     'radius_meter',
-    'grace_period_menit',
-    'nominal_denda',
   ],
-  praktikan: ['email', 'nim', 'nama'],
-  asprak: ['email', 'nim', 'nama'],
+  praktikan: ['nama', 'nim', 'email'],
+  asprak: ['nama', 'nim', 'email'],
 } as const;
 
 const NAMA_SHEET: Record<JenisBulkImport, string> = {

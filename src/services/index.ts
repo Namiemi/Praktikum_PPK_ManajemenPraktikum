@@ -5,7 +5,9 @@
 
 export * from './auth';
 export * from './users';
+export * from './konfigurasi';
 export * from './kelas';
+export * from './kelas-anggota';
 export * from './sesi';
 export * from './presensi';
 export * from './izin';

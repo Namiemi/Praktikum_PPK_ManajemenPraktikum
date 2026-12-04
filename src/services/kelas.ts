@@ -1,72 +1,69 @@
 /**
  * @file kelas.ts
- * @description Service pengelolaan data kelas praktikum per laboratorium (FR-17, FR-21, FR-42).
+ * @description Service pengelolaan kelas praktikum unik (`kelas/{slug}`).
+ * Hanya Aslab yang berwenang CRUD kelas; Asprak dan Praktikan bersifat read-only.
  */
 
 import {
-  addDoc,
   collection,
-  deleteDoc,
+  documentId,
   doc,
+  getDoc,
+  getDocs,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from '@react-native-firebase/firestore';
 
 import { db } from '@/lib/firebase';
-import { Kelas, KelasInput, User } from '@/types';
+import { Kelas, KelasInput } from '@/types';
+import {
+  asDate,
+  asRecord,
+  asString,
+  chunkItems,
+  type DocRecord,
+  subscribeChunkedQueries,
+} from './firestore-helpers';
 
-/** Batas nilai `in` Firestore. */
-const BATAS_QUERY_IN = 10;
+const BATAS_QUERY_IN = 30;
+const BATAS_BATCH_FIRESTORE = 450;
 
-function mapDocToKelas(id: string, data: any): Kelas {
+export function normalisasiNamaKelas(nama: string): string {
+  return nama.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/**
+ * Menghasilkan slug deterministik untuk ID dokumen `kelas` (mis. `basis-data-b01`).
+ */
+export function buatSlugKelas(nama: string): string {
+  return normalisasiNamaKelas(nama)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function mapDocToKelas(id: string, data: DocRecord): Kelas {
+  const nama = asString(data.nama);
   return {
     id,
-    nama: data.nama ?? '',
-    mataKuliah: data.mataKuliah ?? '',
-    labId: data.labId ?? undefined,
-    labNama: data.labNama ?? undefined,
-    asprakId: data.asprakId ?? undefined,
-    asprakNama: data.asprakNama ?? undefined,
-    // TODO FR-52: hapus alias legacy setelah layar asisten migrasi.
-    asistenId: data.asprakId ?? data.asistenId ?? '',
-    asistenNama: data.asprakNama ?? data.asistenNama ?? '',
-    dibuatPada: data.dibuatPada?.toDate ? data.dibuatPada.toDate() : undefined,
+    nama,
+    namaNormalized: asString(data.namaNormalized, normalisasiNamaKelas(nama)),
+    dibuatPada: asDate(data.dibuatPada),
+    diperbaruiPada: asDate(data.diperbaruiPada),
   };
 }
 
-/**
- * @deprecated Sprint 4 memakai `subscribeKelasByLabIds`.
- * TODO FR-52: hapus setelah layar asisten migrasi.
- */
-export function subscribeKelasAsisten(
-  asistenId: string,
-  callback: (kelasList: Kelas[]) => void,
-  onError?: (err: unknown) => void
-): () => void {
-  const q = query(
-    collection(db, 'kelas'),
-    where('asistenId', '==', asistenId)
-  );
-
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list: Kelas[] = [];
-      snapshot.forEach((d) => list.push(mapDocToKelas(d.id, d.data())));
-      list.sort((a, b) => a.nama.localeCompare(b.nama));
-      callback(list);
-    },
-    (err) => {
-      if (onError) onError(err);
-    }
-  );
+function urutkanKelas(list: Kelas[]): Kelas[] {
+  return list.sort((a, b) => a.nama.localeCompare(b.nama));
 }
 
 /**
- * Berlangganan seluruh kelas (Aslab shared admin).
+ * Berlangganan seluruh kelas (khusus Aslab).
  */
 export function subscribeSemuaKelas(
   callback: (kelasList: Kelas[]) => void,
@@ -76,9 +73,10 @@ export function subscribeSemuaKelas(
     query(collection(db, 'kelas')),
     (snapshot) => {
       const list: Kelas[] = [];
-      snapshot.forEach((d) => list.push(mapDocToKelas(d.id, d.data())));
-      list.sort((a, b) => a.nama.localeCompare(b.nama));
-      callback(list);
+      snapshot.forEach((docSnap) => {
+        list.push(mapDocToKelas(docSnap.id, asRecord(docSnap.data())));
+      });
+      callback(urutkanKelas(list));
     },
     (err) => {
       if (onError) onError(err);
@@ -87,39 +85,29 @@ export function subscribeSemuaKelas(
 }
 
 /**
- * Berlangganan kelas pada laboratorium tertentu (Asprak/Praktikan).
- * Guard `labIds` kosong mencegah query Firestore tidak valid (FR-42).
+ * Berlangganan daftar kelas berdasarkan ID (`kelasIds` dari `kelasAnggota`).
+ * Di-chunk per 30 item sesuai batas query `in` Firestore.
  */
-export function subscribeKelasByLabIds(
-  labIds: readonly string[],
+export function subscribeKelasByIds(
+  kelasIds: readonly string[],
   callback: (kelasList: Kelas[]) => void,
   onError?: (err: unknown) => void
 ): () => void {
-  if (labIds.length === 0) {
+  const chunks = chunkItems(kelasIds, BATAS_QUERY_IN);
+  if (chunks.length === 0) {
     callback([]);
     return () => {};
   }
 
-  if (labIds.length > BATAS_QUERY_IN) {
-    return subscribeSemuaKelas(
-      (list) => callback(list.filter((k) => k.labId && labIds.includes(k.labId))),
-      onError
-    );
-  }
-
-  const q = query(collection(db, 'kelas'), where('labId', 'in', [...labIds]));
-
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list: Kelas[] = [];
-      snapshot.forEach((d) => list.push(mapDocToKelas(d.id, d.data())));
-      list.sort((a, b) => a.nama.localeCompare(b.nama));
-      callback(list);
-    },
-    (err) => {
-      if (onError) onError(err);
-    }
+  const queries = chunks.map((chunk) =>
+    query(collection(db, 'kelas'), where(documentId(), 'in', chunk))
+  );
+  return subscribeChunkedQueries(
+    queries,
+    mapDocToKelas,
+    urutkanKelas,
+    callback,
+    onError
   );
 }
 
@@ -138,7 +126,7 @@ export function subscribeKelasById(
         callback(null);
         return;
       }
-      callback(mapDocToKelas(snap.id, snap.data()));
+      callback(mapDocToKelas(snap.id, asRecord(snap.data())));
     },
     (err) => {
       if (onError) onError(err);
@@ -147,64 +135,99 @@ export function subscribeKelasById(
 }
 
 /**
- * Menambahkan kelas baru pada sebuah laboratorium.
- * @param pembuat Asprak (atau Aslab) yang membuat kelas; dipakai sebagai pengampu default.
+ * Menambahkan kelas baru dengan Document ID slug unik deterministik (khusus Aslab).
  */
-export async function tambahKelas(
-  input: KelasInput,
-  pembuat: User
-): Promise<string> {
-  const asprakId = input.asprakId ?? pembuat.id;
-  const asprakNama = input.asprakNama ?? pembuat.nama;
+export async function tambahKelas(input: KelasInput): Promise<Kelas> {
+  const namaTrim = input.nama.trim().replace(/\s+/g, ' ');
+  if (namaTrim.length < 3) {
+    throw new Error('Nama kelas minimal 3 karakter (mis. Basis Data - B01).');
+  }
 
-  const docRef = await addDoc(collection(db, 'kelas'), {
-    nama: input.nama.trim(),
-    mataKuliah: input.mataKuliah.trim(),
-    labId: input.labId ?? null,
-    labNama: input.labNama ?? null,
-    asprakId,
-    asprakNama,
-    // TODO FR-52: hapus duplikasi field legacy.
-    asistenId: asprakId,
-    asistenNama: asprakNama,
+  const slug = buatSlugKelas(namaTrim);
+  if (!slug) {
+    throw new Error('Nama kelas harus mengandung huruf atau angka.');
+  }
+
+  const ref = doc(db, 'kelas', slug);
+  const existing = await getDoc(ref);
+  if (existing.exists()) {
+    throw new Error(`Kelas "${namaTrim}" sudah terdaftar.`);
+  }
+
+  const namaNormalized = normalisasiNamaKelas(namaTrim);
+  await setDoc(ref, {
+    nama: namaTrim,
+    namaNormalized,
     dibuatPada: serverTimestamp(),
+    diperbaruiPada: serverTimestamp(),
   });
-  return docRef.id;
+
+  return {
+    id: slug,
+    nama: namaTrim,
+    namaNormalized,
+  };
 }
 
 /**
- * Mengubah data kelas. Hanya field yang diberikan yang ditulis agar nilai lama
- * (misalnya `labId`) tidak tertimpa `undefined`.
+ * Mengubah nama kelas dengan validasi keunikan (khusus Aslab).
  */
 export async function ubahKelas(
   kelasId: string,
   input: KelasInput
 ): Promise<void> {
-  const payload: Record<string, unknown> = {
-    nama: input.nama.trim(),
-    mataKuliah: input.mataKuliah.trim(),
-  };
-
-  if (input.labId !== undefined) payload.labId = input.labId;
-  if (input.labNama !== undefined) payload.labNama = input.labNama;
-  if (input.asprakId !== undefined) {
-    payload.asprakId = input.asprakId;
-    // TODO FR-52: hapus duplikasi field legacy.
-    payload.asistenId = input.asprakId;
-  }
-  if (input.asprakNama !== undefined) {
-    payload.asprakNama = input.asprakNama;
-    // TODO FR-52: hapus duplikasi field legacy.
-    payload.asistenNama = input.asprakNama;
+  const namaTrim = input.nama.trim().replace(/\s+/g, ' ');
+  if (namaTrim.length < 3) {
+    throw new Error('Nama kelas minimal 3 karakter.');
   }
 
-  await updateDoc(doc(db, 'kelas', kelasId), payload);
+  const namaNormalized = normalisasiNamaKelas(namaTrim);
+  const bentrokSnap = await getDocs(
+    query(collection(db, 'kelas'), where('namaNormalized', '==', namaNormalized))
+  );
+  const bentrok = bentrokSnap.docs.find((d) => d.id !== kelasId);
+  if (bentrok) {
+    throw new Error(`Kelas "${namaTrim}" sudah terdaftar.`);
+  }
+
+  await updateDoc(doc(db, 'kelas', kelasId), {
+    nama: namaTrim,
+    namaNormalized,
+    diperbaruiPada: serverTimestamp(),
+  });
 }
 
 /**
- * Menghapus dokumen kelas. Sesi dan riwayat presensi sengaja tidak ikut dihapus
- * agar data historis (termasuk tagihan) tetap utuh; UI wajib memberi konfirmasi.
+ * Menghapus kelas beserta keanggotaannya di `kelasAnggota`.
+ * #7: Ditolak apabila masih ada `sesi` yang mereferensikan `kelasId`.
  */
 export async function hapusKelas(kelasId: string): Promise<void> {
-  await deleteDoc(doc(db, 'kelas', kelasId));
+  const sesiTerkait = await getDocs(
+    query(collection(db, 'sesi'), where('kelasId', '==', kelasId), limit(1))
+  );
+  if (!sesiTerkait.empty) {
+    throw new Error(
+      'Kelas tidak dapat dihapus karena masih memiliki jadwal atau riwayat sesi.'
+    );
+  }
+
+  const anggotaSnap = await getDocs(
+    query(collection(db, 'kelasAnggota'), where('kelasId', '==', kelasId))
+  );
+
+  const refs = anggotaSnap.docs.map((d) => d.ref);
+  for (let i = 0; i < refs.length; i += BATAS_BATCH_FIRESTORE) {
+    const batch = writeBatch(db);
+    refs.slice(i, i + BATAS_BATCH_FIRESTORE).forEach((ref) => batch.delete(ref));
+    if (i + BATAS_BATCH_FIRESTORE >= refs.length) {
+      batch.delete(doc(db, 'kelas', kelasId));
+    }
+    await batch.commit();
+  }
+
+  if (refs.length === 0) {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'kelas', kelasId));
+    await batch.commit();
+  }
 }

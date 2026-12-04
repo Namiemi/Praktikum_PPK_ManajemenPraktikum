@@ -113,24 +113,49 @@ export function PaginationControls({
 
   return (
     <View style={styles.container}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Halaman sebelumnya"
-        accessibilityState={{ disabled: !bisaSebelumnya }}
-        disabled={!bisaSebelumnya}
-        onPress={onSebelumnya}
-        style={({ pressed }) => [
-          styles.tombol,
-          !bisaSebelumnya && styles.tombolNonaktif,
-          pressed && bisaSebelumnya && styles.tombolDitekan,
-        ]}
-      >
-        <Text
-          style={[styles.teksTombol, !bisaSebelumnya && styles.teksNonaktif]}
+      <View style={styles.navGroup}>
+        {onKeHalaman && totalHalaman > 3 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Halaman pertama"
+            disabled={!bisaSebelumnya}
+            onPress={() => onKeHalaman(1)}
+            style={({ pressed }) => [
+              styles.jumpTombol,
+              !bisaSebelumnya && styles.tombolNonaktif,
+              pressed && bisaSebelumnya && styles.tombolDitekan,
+            ]}
+          >
+            <Text
+              style={[
+                styles.teksTombol,
+                !bisaSebelumnya && styles.teksNonaktif,
+              ]}
+            >
+              «
+            </Text>
+          </Pressable>
+        ) : null}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Halaman sebelumnya"
+          accessibilityState={{ disabled: !bisaSebelumnya }}
+          disabled={!bisaSebelumnya}
+          onPress={onSebelumnya}
+          style={({ pressed }) => [
+            styles.tombol,
+            !bisaSebelumnya && styles.tombolNonaktif,
+            pressed && bisaSebelumnya && styles.tombolDitekan,
+          ]}
         >
-          Sebelumnya
-        </Text>
-      </Pressable>
+          <Text
+            style={[styles.teksTombol, !bisaSebelumnya && styles.teksNonaktif]}
+          >
+            Sebelumnya
+          </Text>
+        </Pressable>
+      </View>
 
       <View style={styles.tengah}>
         {onKeHalaman ? (
@@ -152,22 +177,49 @@ export function PaginationControls({
         ) : null}
       </View>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Halaman berikutnya"
-        accessibilityState={{ disabled: !bisaBerikutnya }}
-        disabled={!bisaBerikutnya}
-        onPress={onBerikutnya}
-        style={({ pressed }) => [
-          styles.tombol,
-          !bisaBerikutnya && styles.tombolNonaktif,
-          pressed && bisaBerikutnya && styles.tombolDitekan,
-        ]}
-      >
-        <Text style={[styles.teksTombol, !bisaBerikutnya && styles.teksNonaktif]}>
-          Berikutnya
-        </Text>
-      </Pressable>
+      <View style={styles.navGroup}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Halaman berikutnya"
+          accessibilityState={{ disabled: !bisaBerikutnya }}
+          disabled={!bisaBerikutnya}
+          onPress={onBerikutnya}
+          style={({ pressed }) => [
+            styles.tombol,
+            !bisaBerikutnya && styles.tombolNonaktif,
+            pressed && bisaBerikutnya && styles.tombolDitekan,
+          ]}
+        >
+          <Text
+            style={[styles.teksTombol, !bisaBerikutnya && styles.teksNonaktif]}
+          >
+            Berikutnya
+          </Text>
+        </Pressable>
+
+        {onKeHalaman && totalHalaman > 3 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Halaman terakhir"
+            disabled={!bisaBerikutnya}
+            onPress={() => onKeHalaman(totalHalaman)}
+            style={({ pressed }) => [
+              styles.jumpTombol,
+              !bisaBerikutnya && styles.tombolNonaktif,
+              pressed && bisaBerikutnya && styles.tombolDitekan,
+            ]}
+          >
+            <Text
+              style={[
+                styles.teksTombol,
+                !bisaBerikutnya && styles.teksNonaktif,
+              ]}
+            >
+              »
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -179,6 +231,23 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
     paddingVertical: 8,
+  },
+  navGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  jumpTombol: {
+    minHeight: 40,
+    minWidth: 34,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#344E38',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tengah: {
     flex: 1,

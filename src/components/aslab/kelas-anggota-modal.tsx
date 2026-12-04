@@ -4,21 +4,26 @@
  * Dipakai bersama oleh Aslab (bisa hapus & shortcut import) dan Asprak (mode read-only).
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SearchIcon } from '@/components/icons/praktikum-theme-icons';
 import {
   PaginationControls,
   usePagination,
 } from '@/components/pagination-controls';
+import { useAndroidKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { Kelas, KelasAnggota } from '@/types';
 
 export interface KelasAnggotaModalProps {
@@ -46,15 +51,33 @@ function KelasAnggotaContent({
   onClose,
 }: Omit<KelasAnggotaModalProps, 'visible'>) {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useAndroidKeyboardHeight();
   const [tab, setTab] = useState<'praktikan' | 'asprak'>('praktikan');
+  const [kataKunci, setKataKunci] = useState('');
 
-  const daftarAktif = tab === 'praktikan' ? praktikan : asprak;
+  const sumberAktif = tab === 'praktikan' ? praktikan : asprak;
+  const daftarAktif = useMemo(() => {
+    const q = kataKunci.trim().toLowerCase();
+    if (!q) return sumberAktif;
+    return sumberAktif.filter(
+      (a) =>
+        a.userNama.toLowerCase().includes(q) ||
+        a.userNim.toLowerCase().includes(q) ||
+        a.userEmail.toLowerCase().includes(q)
+    );
+  }, [sumberAktif, kataKunci]);
   const pagination = usePagination(daftarAktif);
 
   if (!kelas) return null;
 
   return (
-    <View style={styles.backdrop}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[
+        styles.backdrop,
+        keyboardHeight > 0 && { paddingBottom: keyboardHeight },
+      ]}
+    >
       <Pressable style={styles.backdropDismiss} onPress={onClose} />
       <View
         style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}
@@ -106,14 +129,30 @@ function KelasAnggotaContent({
           </Pressable>
         ) : null}
 
+        {sumberAktif.length > 0 ? (
+          <View style={styles.searchBox}>
+            <SearchIcon size={15} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder={`Cari nama, NIM, atau email ${tab}...`}
+              placeholderTextColor="#8C9786"
+              value={kataKunci}
+              onChangeText={setKataKunci}
+            />
+          </View>
+        ) : null}
+
         <ScrollView
           style={styles.list}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
           {daftarAktif.length === 0 ? (
             <Text style={styles.emptyText}>
-              Belum ada {tab === 'praktikan' ? 'praktikan' : 'asprak'} di kelas ini.
+              {sumberAktif.length === 0
+                ? `Belum ada ${tab === 'praktikan' ? 'praktikan' : 'asprak'} di kelas ini.`
+                : 'Tidak ada peserta yang cocok dengan pencarian.'}
             </Text>
           ) : (
             <>
@@ -143,6 +182,7 @@ function KelasAnggotaContent({
                 labelItem={tab}
                 onSebelumnya={pagination.sebelumnya}
                 onBerikutnya={pagination.berikutnya}
+                onKeHalaman={pagination.keHalaman}
               />
             </>
           )}
@@ -152,7 +192,7 @@ function KelasAnggotaContent({
           <Text style={styles.closeText}>Tutup</Text>
         </Pressable>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -249,6 +289,23 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   importBtnText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2EBE0',
+    paddingHorizontal: 12,
+    marginBottom: 10,
+  },
+  searchInput: {
+    flex: 1,
+    height: 40,
+    fontSize: 13,
+    color: '#1C281C',
+  },
   list: { flex: 1 },
   listContent: { gap: 8, paddingBottom: 12 },
   emptyText: {

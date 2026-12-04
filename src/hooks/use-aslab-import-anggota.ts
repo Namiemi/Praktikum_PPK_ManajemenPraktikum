@@ -1,10 +1,11 @@
 /**
  * @file use-aslab-import-anggota.ts
- * @description Hook SoC untuk layar Import Praktikan & Import Asprak ke dalam Kelas (v2).
- * Mendukung pilih kelas / buat kelas baru inline, Bulk (.xlsx/.csv match email), dan Single insert.
+ * @description Hook SoC Import Praktikan & Asprak (v2).
+ * Pencocokan email bulk menggunakan lookup on-demand `fetchUsersByEmails`, dan mode Single
+ * memakai cursor pagination `fetchUsersPage` tanpa mendengarkan seluruh koleksi `users`.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { usePagination } from '@/components/pagination-controls';
 import { usePraktikum } from '@/context/praktikum-context';
@@ -15,12 +16,16 @@ import {
 } from '@/hooks/use-aslab-bulk';
 import {
   BarisBulkAnggota,
-  subscribeAsprak,
+  fetchUsersByEmails,
+  fetchUsersPage,
+  type FirestoreCursor,
   tambahAnggotaKelasBatch,
   tambahKelas,
 } from '@/services';
 import { PeranKelasAnggota, User } from '@/types';
 import { getErrorCode, getErrorMessage } from '@/utils/errors';
+
+const PAGE_SIZE_SINGLE_USER = 20;
 
 export function useAslabImportAnggota(
   peranTarget: PeranKelasAnggota,
@@ -30,13 +35,20 @@ export function useAslabImportAnggota(
     currentUser,
     kelasList,
     kelasAnggotaList,
-    praktikanList,
     loading,
     error,
     retry,
   } = usePraktikum();
 
-  const [asprakList, setAsprakList] = useState<User[]>([]);
+  const [userCache, setUserCache] = useState<Record<string, User>>({});
+  const [singleCursor, setSingleCursor] = useState<FirestoreCursor | null>(
+    null
+  );
+  const [hasMoreUsers, setHasMoreUsers] = useState(true);
+  const [singleLoaded, setSingleLoaded] = useState(false);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [memvalidasiEmail, setMemvalidasiEmail] = useState(false);
+
   const [selectedKelasId, setSelectedKelasId] = useState<string>(
     initialKelasId ?? ''
   );
@@ -52,15 +64,12 @@ export function useAslabImportAnggota(
 
   const bulk = useBulkImportActions();
 
-  useEffect(() => {
-    if (peranTarget !== 'asprak' || currentUser?.peran !== 'aslab') return;
-    return subscribeAsprak(
-      (list) => setAsprakList(list),
-      () => {}
-    );
-  }, [peranTarget, currentUser?.peran]);
+  const poolUsers = useMemo(
+    () =>
+      Object.values(userCache).sort((a, b) => a.nama.localeCompare(b.nama)),
+    [userCache]
+  );
 
-  // Sinkronkan kelas terpilih awal jika baru dimuat atau param berubah.
   const effectiveKelasId = useMemo(() => {
     if (selectedKelasId && kelasList.some((k) => k.id === selectedKelasId)) {
       return selectedKelasId;
@@ -75,8 +84,6 @@ export function useAslabImportAnggota(
     () => kelasList.find((k) => k.id === effectiveKelasId) ?? null,
     [kelasList, effectiveKelasId]
   );
-
-  const poolUsers = peranTarget === 'praktikan' ? praktikanList : asprakList;
 
   const eksistingIds = useMemo(
     () =>
@@ -104,14 +111,104 @@ export function useAslabImportAnggota(
 
   const revalidasi = (
     list: readonly BarisPreview<BarisBulkAnggota>[],
+    overridePool?: readonly User[],
     overrideEksisting?: readonly string[]
   ) =>
     validasiBarisBulkAnggota(
       list,
       peranTarget,
-      poolUsers,
+      overridePool ?? poolUsers,
       overrideEksisting ?? eksistingIds
     );
+
+  const lookupAndMergeUsers = async (
+    emails: readonly string[]
+  ): Promise<User[]> => {
+    const uncached = Array.from(
+      new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))
+    ).filter((email) => !userCache[email]);
+
+    if (uncached.length === 0) return poolUsers;
+
+    setMemvalidasiEmail(true);
+    try {
+      const found = await fetchUsersByEmails(peranTarget, uncached);
+      if (found.length === 0) return poolUsers;
+
+      const nextCache: Record<string, User> = { ...userCache };
+      found.forEach((u) => {
+        nextCache[u.email.trim().toLowerCase()] = u;
+      });
+      setUserCache(nextCache);
+      return Object.values(nextCache).sort((a, b) =>
+        a.nama.localeCompare(b.nama)
+      );
+    } finally {
+      setMemvalidasiEmail(false);
+    }
+  };
+
+  const handleMuatLebihBanyakUser = async () => {
+    if (loadingUsers || !hasMoreUsers || currentUser?.peran !== 'aslab') {
+      return;
+    }
+    setLoadingUsers(true);
+    try {
+      const page = await fetchUsersPage({
+        peran: peranTarget,
+        limitCount: PAGE_SIZE_SINGLE_USER,
+        cursor: singleCursor,
+      });
+      setUserCache((prev) => {
+        const next = { ...prev };
+        page.items.forEach((u) => {
+          next[u.email.trim().toLowerCase()] = u;
+        });
+        return next;
+      });
+      setSingleCursor(page.lastDoc);
+      setHasMoreUsers(page.hasMore);
+      setSingleLoaded(true);
+    } catch (err) {
+      bulk.setErrorFile(getErrorMessage(err, 'Gagal memuat daftar akun.'));
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
+
+  const handleSetMode = (nextMode: 'bulk' | 'single') => {
+    setMode(nextMode);
+    if (nextMode === 'single' && !singleLoaded && !loadingUsers) {
+      void handleMuatLebihBanyakUser();
+    }
+  };
+
+  const handleCariEmailServer = async () => {
+    const email = cari.trim().toLowerCase();
+    if (!email) return;
+    setLoadingUsers(true);
+    bulk.setErrorFile(null);
+    try {
+      const found = await fetchUsersByEmails(peranTarget, [email]);
+      if (found.length === 0) {
+        bulk.setErrorFile(
+          `Akun ${peranTarget} dengan email "${email}" tidak ditemukan.`
+        );
+        return;
+      }
+      setUserCache((prev) => {
+        const next = { ...prev };
+        found.forEach((u) => {
+          next[u.email.trim().toLowerCase()] = u;
+        });
+        return next;
+      });
+    } catch (err) {
+      bulk.setErrorFile(getErrorMessage(err, 'Gagal mencari email di server.'));
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
 
   const handleSelectKelas = (kelasId: string) => {
     setSelectedKelasId(kelasId);
@@ -121,7 +218,7 @@ export function useAslabImportAnggota(
       const nextEksisting = kelasAnggotaList
         .filter((a) => a.kelasId === kelasId && a.peran === peranTarget)
         .map((a) => a.userId);
-      setBarisList((prev) => revalidasi(prev, nextEksisting));
+      setBarisList((prev) => revalidasi(prev, poolUsers, nextEksisting));
     }
   };
 
@@ -129,7 +226,17 @@ export function useAslabImportAnggota(
     const hasil = await bulk.pilihDanParse<BarisBulkAnggota>(peranTarget);
     if (!hasil) return;
     setNamaFile(hasil.namaFile);
-    setBarisList(revalidasi(hasil.baris));
+    try {
+      const mergedPool = await lookupAndMergeUsers(
+        hasil.baris.map((b) => b.data.email)
+      );
+      setBarisList(revalidasi(hasil.baris, mergedPool));
+    } catch (err) {
+      bulk.setErrorFile(
+        getErrorMessage(err, 'Gagal mencocokkan email dengan server.')
+      );
+      setBarisList(revalidasi(hasil.baris, poolUsers));
+    }
   };
 
   const handleToggleAccept = (id: string) => {
@@ -143,13 +250,19 @@ export function useAslabImportAnggota(
     key: keyof BarisBulkAnggota & string,
     val: string
   ) => {
-    setBarisList((prev) =>
-      revalidasi(
-        prev.map((b) =>
-          b.id === id ? { ...b, data: { ...b.data, [key]: val } } : b
-        )
-      )
+    const updated = barisList.map((b) =>
+      b.id === id ? { ...b, data: { ...b.data, [key]: val } } : b
     );
+    setBarisList(revalidasi(updated));
+
+    if (key === 'email' && val.includes('@')) {
+      const normalized = val.trim().toLowerCase();
+      if (!userCache[normalized]) {
+        void lookupAndMergeUsers([normalized]).then((mergedPool) => {
+          setBarisList((curr) => revalidasi(curr, mergedPool));
+        });
+      }
+    }
   };
 
   const handleTerimaSemuaValid = () => {
@@ -227,7 +340,9 @@ export function useAslabImportAnggota(
     }
   };
 
-  const handleBuatKelasBaru = async (input: { nama: string }): Promise<boolean> => {
+  const handleBuatKelasBaru = async (input: {
+    nama: string;
+  }): Promise<boolean> => {
     setSubmitting(true);
     setKelasError(null);
     try {
@@ -257,11 +372,16 @@ export function useAslabImportAnggota(
     effectiveKelasId,
     eksistingCount: eksistingIds.length,
     mode,
-    setMode,
+    setMode: handleSetMode,
     cari,
     setCari,
     kandidatSingle,
     singlePagination,
+    hasMoreUsers,
+    loadingUsers,
+    memvalidasiEmail,
+    handleMuatLebihBanyakUser,
+    handleCariEmailServer,
     namaFile,
     barisList,
     usersSiapSimpan,

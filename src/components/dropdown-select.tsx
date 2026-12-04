@@ -1,14 +1,28 @@
 /**
  * @file dropdown-select.tsx
  * @description Dropdown pemilih satu opsi berbentuk field ringkas yang membuka daftar
- * opsi di modal (FR-53, SRS-50). Dipakai pemilihan sesi pada form pengajuan izin.
+ * opsi di modal (FR-53, SRS-50). Mendukung mode pencarian (`searchable`) untuk daftar besar.
  */
 
-import React, { useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CheckIcon } from '@/components/icons/praktikum-theme-icons';
+import {
+  CheckIcon,
+  SearchIcon,
+} from '@/components/icons/praktikum-theme-icons';
+import { useAndroidKeyboardHeight } from '@/hooks/use-keyboard-height';
 
 export interface OpsiDropdown {
   value: string;
@@ -26,6 +40,8 @@ export interface DropdownSelectProps {
   error?: string | null;
   required?: boolean;
   disabled?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
 }
 
 export function DropdownSelect({
@@ -37,24 +53,55 @@ export function DropdownSelect({
   error,
   required,
   disabled,
+  searchable = false,
+  searchPlaceholder = 'Cari pilihan...',
 }: DropdownSelectProps) {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useAndroidKeyboardHeight();
   const [terbuka, setTerbuka] = useState(false);
+  const [kataKunci, setKataKunci] = useState('');
+
   const terpilih = opsi.find((o) => o.value === value);
+
+  const opsiTampil = useMemo(() => {
+    const q = kataKunci.trim().toLowerCase();
+    if (!searchable || !q) return opsi;
+    return opsi.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        (item.deskripsi ?? '').toLowerCase().includes(q)
+    );
+  }, [opsi, searchable, kataKunci]);
+
+  const handleOpen = () => {
+    setKataKunci('');
+    setTerbuka(true);
+  };
+
+  const handleClose = () => {
+    setTerbuka(false);
+    setKataKunci('');
+  };
 
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>
-        {label}
-        {required ? <Text style={styles.wajib}> *</Text> : null}
-      </Text>
+      {label ? (
+        <Text style={styles.label}>
+          {label}
+          {required ? <Text style={styles.wajib}> *</Text> : null}
+        </Text>
+      ) : null}
 
       <Pressable
-        style={[styles.field, !!error && styles.fieldError, disabled && styles.fieldDisabled]}
-        onPress={() => setTerbuka(true)}
+        style={[
+          styles.field,
+          !!error && styles.fieldError,
+          disabled && styles.fieldDisabled,
+        ]}
+        onPress={handleOpen}
         disabled={disabled}
         accessibilityRole="button"
-        accessibilityLabel={`${label}: ${terpilih?.label ?? placeholder}`}
+        accessibilityLabel={`${label || placeholder}: ${terpilih?.label ?? placeholder}`}
         accessibilityHint="Membuka daftar pilihan"
       >
         <View style={styles.fieldTeks}>
@@ -78,18 +125,44 @@ export function DropdownSelect({
         transparent
         visible={terbuka}
         animationType="fade"
-        onRequestClose={() => setTerbuka(false)}
+        onRequestClose={handleClose}
       >
-        <Pressable style={styles.backdrop} onPress={() => setTerbuka(false)}>
-          <Pressable
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={[
+            styles.backdrop,
+            keyboardHeight > 0 && { paddingBottom: keyboardHeight },
+          ]}
+        >
+          <Pressable style={styles.backdropDismiss} onPress={handleClose} />
+          <View
             style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}
-            onPress={(e) => e.stopPropagation()}
           >
-            <Text style={styles.sheetJudul}>{label}</Text>
+            <Text style={styles.sheetJudul}>{label || placeholder}</Text>
+
+            {searchable ? (
+              <View style={styles.searchBox}>
+                <SearchIcon size={15} />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder={searchPlaceholder}
+                  placeholderTextColor="#8C9786"
+                  value={kataKunci}
+                  onChangeText={setKataKunci}
+                />
+              </View>
+            ) : null}
+
             <FlatList
-              data={opsi}
+              data={opsiTampil}
               keyExtractor={(item) => item.value}
               style={styles.list}
+              keyboardShouldPersistTaps="handled"
+              ListEmptyComponent={
+                <Text style={styles.emptyOpsiText}>
+                  Tidak ada pilihan yang cocok.
+                </Text>
+              }
               renderItem={({ item }) => {
                 const aktif = item.value === value;
                 return (
@@ -101,7 +174,7 @@ export function DropdownSelect({
                     ]}
                     onPress={() => {
                       onChange(item.value);
-                      setTerbuka(false);
+                      handleClose();
                     }}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: aktif }}
@@ -118,8 +191,8 @@ export function DropdownSelect({
                 );
               }}
             />
-          </Pressable>
-        </Pressable>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -145,9 +218,9 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: '#D5E0D5',
     backgroundColor: '#FFFFFF',
   },
   fieldError: {
@@ -161,13 +234,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   nilai: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '600',
-    color: '#111827',
+    color: '#1C281C',
   },
   placeholder: {
-    fontSize: 15,
-    color: '#9CA3AF',
+    fontSize: 14,
+    color: '#8C9786',
   },
   deskripsi: {
     fontSize: 12,
@@ -188,13 +261,16 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(28, 40, 28, 0.55)',
     justifyContent: 'flex-end',
   },
+  backdropDismiss: {
+    flex: 1,
+  },
   sheet: {
     backgroundColor: '#FAF9F5',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingTop: 16,
     paddingHorizontal: 16,
-    maxHeight: '70%',
+    maxHeight: '75%',
   },
   sheetJudul: {
     fontSize: 16,
@@ -202,8 +278,31 @@ const styles = StyleSheet.create({
     color: '#1C281C',
     marginBottom: 10,
   },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2EBE0',
+    paddingHorizontal: 11,
+    marginBottom: 10,
+  },
+  searchInput: {
+    flex: 1,
+    height: 40,
+    fontSize: 13,
+    color: '#1C281C',
+  },
   list: {
     flexGrow: 0,
+  },
+  emptyOpsiText: {
+    fontSize: 13,
+    color: '#5A6B5A',
+    textAlign: 'center',
+    paddingVertical: 18,
   },
   opsi: {
     flexDirection: 'row',

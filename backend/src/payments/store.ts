@@ -18,9 +18,9 @@ export interface TagihanRecord {
   id: string;
   sesiId: string;
   praktikanId: string;
-  labId: string;
+  kelasId: string;
+  kelasNama?: string;
   sesiLabel?: string;
-  mataKuliah?: string;
   praktikanNama?: string;
   praktikanNim?: string;
   nominal: number;
@@ -33,7 +33,8 @@ export interface PembayaranRecord {
   orderId: string;
   tagihanId: string;
   sesiId: string;
-  labId: string;
+  kelasId: string;
+  kelasNama?: string;
   sesiLabel?: string;
   praktikanId: string;
   praktikanNama?: string;
@@ -54,6 +55,7 @@ export interface PaymentNotification {
   judul: string;
   pesan: string;
   sesiId: string;
+  kelasId?: string;
   tagihanId: string;
   orderId: string;
   targetUid: string;

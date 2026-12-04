@@ -28,6 +28,7 @@ import { getStatusKehadiran } from "@/utils/kehadiran";
 export default function JadwalPraktikanScreen() {
   const {
     currentUser,
+    kelasList,
     sesiList,
     presensiList,
     izinList,
@@ -50,7 +51,7 @@ export default function JadwalPraktikanScreen() {
   );
   const daftarMataKuliah = useMemo(
     () =>
-      [...new Set(sesiList.map((s) => s.mataKuliah).filter(Boolean))].sort(),
+      [...new Set(sesiList.map((s) => s.kelasNama).filter(Boolean))].sort(),
     [sesiList],
   );
   const sedangMemfilter = sesiTampil.length !== sesiTerurut.length;
@@ -87,8 +88,7 @@ export default function JadwalPraktikanScreen() {
     );
   };
 
-  const belumTerdaftar =
-    !(currentUser?.labIds?.length ?? 0) && !currentUser?.kelasId;
+  const belumTerdaftar = kelasList.length === 0;
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
@@ -111,10 +111,12 @@ export default function JadwalPraktikanScreen() {
               nama={currentUser?.nama ?? "Praktikan"}
               title="Jadwal Praktikum"
               rightSlot={
-                currentUser?.kelas ? (
+                kelasList.length > 0 ? (
                   <View style={styles.kelasPill}>
                     <Text style={styles.kelasPillText}>
-                      Kelas {currentUser.kelas}
+                      {kelasList.length === 1
+                        ? kelasList[0].nama
+                        : `${kelasList.length} Kelas`}
                     </Text>
                   </View>
                 ) : undefined
@@ -150,8 +152,8 @@ export default function JadwalPraktikanScreen() {
           ) : belumTerdaftar ? (
             <EmptyState
               variant="schedule"
-              judul="Belum Terdaftar di Laboratorium"
-              deskripsi="Akun Anda belum dimasukkan ke laboratorium praktikum. Hubungi Aslab."
+              judul="Belum Terdaftar di Kelas"
+              deskripsi="Akun Anda belum dimasukkan ke kelas praktikum. Hubungi Aslab."
             />
           ) : (
             <EmptyState

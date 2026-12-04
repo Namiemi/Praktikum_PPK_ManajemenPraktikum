@@ -4,8 +4,11 @@ import { ProfilView } from '@/components/profil-view';
 import { usePraktikum } from '@/context/praktikum-context';
 
 export default function PraktikanProfilScreen() {
-  const { currentUser } = usePraktikum();
-  const kelas = currentUser?.kelas ? `Kelas ${currentUser.kelas}` : 'Belum terdaftar';
+  const { kelasList } = usePraktikum();
+  const kelas =
+    kelasList.length > 0
+      ? kelasList.map((k) => k.nama).join(', ')
+      : 'Belum terdaftar';
 
   return (
     <ProfilView

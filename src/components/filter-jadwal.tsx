@@ -100,7 +100,7 @@ export function FilterJadwal({
 
           {daftarMataKuliah.length > 1 ? (
             <GrupChip
-              label="Mata kuliah"
+              label="Kelas"
               opsi={daftarMataKuliah.map((mk) => ({ value: mk, label: mk }))}
               nilai={kriteria.mataKuliah}
               onPilih={(mataKuliah) => ubah({ mataKuliah })}

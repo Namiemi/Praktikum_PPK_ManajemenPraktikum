@@ -1,38 +1,36 @@
 /**
  * @file notifikasi-asisten.ts
  * @description Helper orkestrasi penulisan notifikasi kegiatan praktikum (FR-40)
- * dari aksi asisten (`bukaSesi`, `ubahSesi`, `putuskanIzin`).
+ * dari aksi Asprak (`bukaSesi`, `ubahSesi`, `putuskanIzin`).
  */
 
 import { tulisNotifikasi } from '@/services';
-import { Izin, SesiInput, SesiPraktikum, User } from '@/types';
+import { Izin, KelasAnggota, SesiInput, SesiPraktikum } from '@/types';
 import { formatDateIndo } from '@/utils';
 
 /**
- * Mengirim notifikasi `SESI_DIBUKA` kepada seluruh praktikan pada lab sesi.
- * Sprint 4 menentukan penerima lewat `users.labIds`, bukan `kelasId` legacy.
+ * Mengirim notifikasi `SESI_DIBUKA` kepada seluruh praktikan pada kelas sesi.
  */
 export async function kirimNotifSesiDibuka(
   sesi: SesiPraktikum,
-  praktikanList: User[]
+  kelasAnggotaList: readonly KelasAnggota[]
 ): Promise<void> {
-  const labId = sesi.labId;
-  if (!labId) return;
+  if (!sesi.kelasId) return;
 
-  const penerima = praktikanList.filter((p) =>
-    (p.labIds ?? []).includes(labId)
+  const penerima = kelasAnggotaList.filter(
+    (anggota) => anggota.kelasId === sesi.kelasId && anggota.peran === 'praktikan'
   );
   if (penerima.length === 0) return;
 
   const hasil = await Promise.allSettled(
-    penerima.map((praktikan) =>
+    penerima.map((anggota) =>
       tulisNotifikasi({
         tipe: 'SESI_DIBUKA',
         judul: 'Sesi Praktikum Dibuka',
-        pesan: `${sesi.mataKuliah} (Pertemuan ${sesi.pertemuan}) di ${sesi.ruang} telah dibuka oleh asisten.`,
+        pesan: `${sesi.kelasNama} (Pertemuan ${sesi.pertemuan}) di ${sesi.labNama} telah dibuka oleh Asprak.`,
         sesiId: sesi.id,
         kelasId: sesi.kelasId,
-        targetUid: praktikan.id,
+        targetUid: anggota.userId,
       })
     )
   );
@@ -44,58 +42,57 @@ export async function kirimNotifSesiDibuka(
 }
 
 /**
- * Memeriksa apakah jadwal (tanggal, jam, ruang/lab, atau kelas) sesi mengalami perubahan.
+ * Memeriksa apakah jadwal (tanggal, jam, ruangan lab, atau kelas) sesi mengalami perubahan.
  */
 export function apakahJadwalSesiBerubah(
   sesiLama: SesiPraktikum,
   inputBaru: SesiInput
 ): boolean {
-  const labLama = sesiLama.labId ?? null;
-  const labBaru = inputBaru.labId ?? null;
-  const labBerubah =
-    labLama !== null && labLama !== labBaru;
   return (
     sesiLama.tanggal.trim() !== inputBaru.tanggal.trim() ||
     sesiLama.jamMulai.trim() !== inputBaru.jamMulai.trim() ||
     sesiLama.jamSelesai.trim() !== inputBaru.jamSelesai.trim() ||
-    sesiLama.ruang.trim() !== inputBaru.ruang.trim() ||
-    labBerubah ||
+    sesiLama.labId !== inputBaru.labId ||
+    sesiLama.labNama.trim() !== inputBaru.labNama.trim() ||
     sesiLama.kelasId !== inputBaru.kelasId
   );
 }
 
 /**
- * Mengirim notifikasi `JADWAL_DIUBAH` kepada praktikan pada lab lama dan lab baru
- * sesi (Sprint 4: `users.labIds`).
+ * Mengirim notifikasi `JADWAL_DIUBAH` kepada praktikan pada kelas lama dan kelas baru sesi.
  */
 export async function kirimNotifJadwalDiubah(
   sesiLama: SesiPraktikum,
   inputBaru: SesiInput,
-  praktikanList: User[]
+  kelasAnggotaList: readonly KelasAnggota[]
 ): Promise<void> {
   if (!apakahJadwalSesiBerubah(sesiLama, inputBaru)) return;
 
-  const labIds = new Set<string>();
-  if (sesiLama.labId) labIds.add(sesiLama.labId);
-  if (inputBaru.labId) labIds.add(inputBaru.labId);
-
-  const penerima = praktikanList.filter((p) =>
-    (p.labIds ?? []).some((labId) => labIds.has(labId))
+  const targetKelasIds = new Set<string>([sesiLama.kelasId, inputBaru.kelasId]);
+  const penerimaUids = Array.from(
+    new Set(
+      kelasAnggotaList
+        .filter(
+          (anggota) =>
+            anggota.peran === 'praktikan' && targetKelasIds.has(anggota.kelasId)
+        )
+        .map((anggota) => anggota.userId)
+    )
   );
-  if (penerima.length === 0) return;
+  if (penerimaUids.length === 0) return;
 
   const tanggalTampil = formatDateIndo(inputBaru.tanggal.trim());
-  const pesan = `${inputBaru.mataKuliah} (Pertemuan ${inputBaru.pertemuan}) diperbarui: ${tanggalTampil}, ${inputBaru.jamMulai.trim()}–${inputBaru.jamSelesai.trim()} WIB di ${inputBaru.ruang.trim()}.`;
+  const pesan = `${inputBaru.kelasNama} (Pertemuan ${inputBaru.pertemuan}) diperbarui: ${tanggalTampil}, ${inputBaru.jamMulai.trim()}–${inputBaru.jamSelesai.trim()} WIB di ${inputBaru.labNama.trim()}.`;
 
   const hasil = await Promise.allSettled(
-    penerima.map((praktikan) =>
+    penerimaUids.map((uid) =>
       tulisNotifikasi({
         tipe: 'JADWAL_DIUBAH',
         judul: 'Jadwal Praktikum Diperbarui',
         pesan,
         sesiId: sesiLama.id,
         kelasId: inputBaru.kelasId,
-        targetUid: praktikan.id,
+        targetUid: uid,
       })
     )
   );
@@ -124,6 +121,7 @@ export async function kirimNotifIzinDiputuskan(
       judul: `Pengajuan Izin ${statusTeks}`,
       pesan: `Pengajuan izin Anda untuk ${izin.sesiLabel} telah ${statusTeks.toLowerCase()}.${tambahanCatatan}`,
       sesiId: izin.sesiId,
+      kelasId: izin.kelasId,
       targetUid: izin.praktikanId,
     });
   } catch (err) {

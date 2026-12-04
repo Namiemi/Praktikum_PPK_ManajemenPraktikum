@@ -89,22 +89,20 @@ function SesiFormContent({
   const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const [isInputFocused, setIsInputFocused] = useState(false);
 
   const initialLab =
     laboratoriumList.find((l) => l.id === editingSesi?.labId) ??
     laboratoriumList.find(
       (l) =>
         l.nama.trim().toLowerCase() ===
-        (editingSesi?.ruang ?? "").trim().toLowerCase(),
+        (editingSesi?.labNama ?? "").trim().toLowerCase(),
     );
 
   const [kelasId, setKelasId] = useState(editingSesi?.kelasId ?? "");
-  const [kelasNama, setKelasNama] = useState(editingSesi?.kelas ?? "");
-  const [mataKuliah, setMataKuliah] = useState(editingSesi?.mataKuliah ?? "");
+  const [kelasNama, setKelasNama] = useState(editingSesi?.kelasNama ?? "");
   const [labId, setLabId] = useState(initialLab?.id ?? "");
-  const [ruang, setRuang] = useState(
-    initialLab?.nama ?? editingSesi?.ruang ?? "",
+  const [labNama, setLabNama] = useState(
+    initialLab?.nama ?? editingSesi?.labNama ?? "",
   );
   const [topik, setTopik] = useState(editingSesi?.topik ?? "");
   const [tanggal, setTanggal] = useState(editingSesi?.tanggal ?? "");
@@ -149,7 +147,6 @@ function SesiFormContent({
     const handleHide = () => {
       keyboardHeightRef.current = 0;
       setKeyboardHeight(0);
-      setIsInputFocused(false);
       focusedFieldRef.current = null;
     };
 
@@ -174,7 +171,6 @@ function SesiFormContent({
 
   const handleFieldFocus = (key: SesiFieldScrollKey) => {
     focusedFieldRef.current = key;
-    setIsInputFocused(true);
     scrollFieldToCenter(key);
     if (focusTimerRef.current) {
       clearTimeout(focusTimerRef.current);
@@ -207,17 +203,9 @@ function SesiFormContent({
   const handleSelectKelas = (selected: Kelas) => {
     setKelasId(selected.id);
     setKelasNama(selected.nama);
-    setMataKuliah(selected.mataKuliah);
-    // Laboratorium default mengikuti kelas; tetap bisa diganti bila ruang berpindah.
-    const labKelas = laboratoriumList.find((l) => l.id === selected.labId);
-    if (labKelas && !editingSesi) {
-      setLabId(labKelas.id);
-      setRuang(labKelas.nama);
-    }
     setErrors((prev) => ({
       ...prev,
       kelas: null,
-      lab: labKelas ? null : prev.lab,
     }));
   };
 
@@ -238,7 +226,7 @@ function SesiFormContent({
 
   const handleSelectLab = (selected: Laboratorium) => {
     setLabId(selected.id);
-    setRuang(selected.nama);
+    setLabNama(selected.nama);
     setErrors((prev) => ({ ...prev, lab: null }));
   };
 
@@ -277,11 +265,10 @@ function SesiFormContent({
 
     await onSubmit({
       kelasId,
-      kelas: kelasNama,
-      mataKuliah,
+      kelasNama,
       pertemuan,
-      labId: labId || null,
-      ruang: selectedLab?.nama ?? ruang,
+      labId,
+      labNama: selectedLab?.nama ?? labNama,
       topik,
       tanggal,
       jamMulai,
@@ -361,7 +348,7 @@ function SesiFormContent({
                             : styles.chipTextInactive,
                         ]}
                       >
-                        {k.mataKuliah} - Kelas {k.nama}
+                        {k.nama}
                       </Text>
                     </Pressable>
                   );
@@ -419,9 +406,9 @@ function SesiFormContent({
               <Text style={styles.labMetaText}>
                 {selectedLab.lokasi} • Radius presensi {selectedLab.radius} m
               </Text>
-            ) : editingSesi && editingSesi.ruang ? (
+            ) : editingSesi && editingSesi.labNama ? (
               <Text style={styles.labMetaText}>
-                Ruang sebelumnya &ldquo;{editingSesi.ruang}&rdquo; belum
+                Ruang sebelumnya &ldquo;{editingSesi.labNama}&rdquo; belum
                 terhubung ke lab aktif. Pilih laboratorium di atas.
               </Text>
             ) : null}
@@ -464,7 +451,6 @@ function SesiFormContent({
               }}
               onFocus={() => handleFieldFocus("topik")}
               onPressIn={() => handleFieldFocus("topik")}
-              onBlur={() => setIsInputFocused(false)}
               editable={!submitting}
             />
             {errors.topik ? (
@@ -623,7 +609,6 @@ function SesiFormContent({
               onChangeText={setCatatan}
               onFocus={() => handleFieldFocus("catatan")}
               onPressIn={() => handleFieldFocus("catatan")}
-              onBlur={() => setIsInputFocused(false)}
               multiline
               editable={!submitting}
             />

@@ -96,10 +96,10 @@ export function IzinReviewCard({
         </Text>
       </View>
 
-      {izin.catatanAsisten ? (
+      {izin.catatanAsprak ? (
         <View style={styles.catatanBox}>
-          <Text style={styles.catatanLabel}>Catatan Asisten</Text>
-          <Text style={styles.catatanValue}>{izin.catatanAsisten}</Text>
+          <Text style={styles.catatanLabel}>Catatan Asprak</Text>
+          <Text style={styles.catatanValue}>{izin.catatanAsprak}</Text>
         </View>
       ) : null}
 

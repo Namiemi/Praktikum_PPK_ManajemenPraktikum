@@ -8,19 +8,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ConfirmModal } from '@/components/confirm-modal';
+import { KelasAnggotaModal } from '@/components/aslab/kelas-anggota-modal';
 import { ErrorState } from '@/components/error-state';
 import { AsistenAvatar } from '@/components/icons/asisten-avatar';
 import {
   CardCornerLeafOrnament,
   EmptyScheduleIllustration,
-  PencilIcon,
   PilihPeranWaveTop,
-  PlusIcon,
-  TrashIcon,
   UsersIcon,
 } from '@/components/icons/praktikum-theme-icons';
-import { KelasFormModal } from '@/components/kelas-form';
 import { LoadingState } from '@/components/loading-state';
 import {
   PaginationControls,
@@ -29,31 +25,26 @@ import {
 import { useKelolaKelas } from '@/hooks/use-kelola-kelas';
 
 /**
- * Halaman Kelola Kelas untuk Asprak (FR-21, FR-52). Peserta diatur Aslab per laboratorium.
+ * Halaman Daftar Kelas untuk Asprak (read-only v2).
+ * Pengaturan kelas dan peserta dipusatkan ke Aslab; Asprak melihat daftar
+ * kelas yang diampu beserta daftar praktikan & asprak di dalamnya.
  */
 export default function KelolaKelasScreen() {
   const {
     currentUser,
     kelasList,
-    labTugas,
+    selectedKelas,
+    setSelectedKelasId,
+    getAnggotaByKelas,
     loading,
     error,
     retry,
-    formOpen,
-    editingKelas,
-    deletingKelas,
-    submitting,
-    actionError,
-    getJumlahPeserta,
-    handleOpenTambah,
-    handleOpenUbah,
-    handleCloseForm,
-    handleSimpanKelas,
-    handleRequestHapus,
-    handleCancelHapus,
-    handleConfirmHapus,
   } = useKelolaKelas();
   const pagination = usePagination(kelasList);
+
+  const selectedAnggota = selectedKelas
+    ? getAnggotaByKelas(selectedKelas.id)
+    : { praktikan: [], asprak: [] };
 
   if (loading) {
     return <LoadingState pesan="Memuat daftar kelas..." />;
@@ -89,46 +80,33 @@ export default function KelolaKelasScreen() {
             </View>
 
             <View style={styles.titleRow}>
-              <Text style={styles.pageTitle}>Kelola Kelas</Text>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.addButton,
-                  pressed && styles.pressed,
-                ]}
-                onPress={handleOpenTambah}
-                accessibilityRole="button"
-                accessibilityLabel="Tambah Kelas"
-              >
-                <PlusIcon size={14} color="#FFFFFF" />
-                <Text style={styles.addButtonText}>Kelas</Text>
-              </Pressable>
-            </View>
-
-            {actionError && !formOpen && !deletingKelas ? (
-              <View style={styles.errorBanner}>
-                <Text style={styles.errorBannerText}>{actionError}</Text>
+              <Text style={styles.pageTitle}>Kelas Diampu</Text>
+              <View style={styles.countPill}>
+                <Text style={styles.countPillText}>{kelasList.length} Kelas</Text>
               </View>
-            ) : null}
+            </View>
           </View>
         }
         renderItem={({ item }) => {
-          const jumlahPeserta = getJumlahPeserta(item);
+          const anggota = getAnggotaByKelas(item.id);
           return (
             <View style={styles.card}>
               <View style={styles.cardHeaderRow}>
                 <Text style={styles.cardTitle} numberOfLines={2}>
-                  {item.mataKuliah} - Kelas {item.nama}
+                  {item.nama}
                 </Text>
                 <View style={styles.kelasCircle}>
-                  <Text style={styles.kelasCircleText}>{item.nama}</Text>
+                  <Text style={styles.kelasCircleText}>
+                    {anggota.praktikan.length}
+                  </Text>
                 </View>
               </View>
 
               <View style={styles.infoRow}>
                 <UsersIcon size={13} color="#5A6B5A" />
                 <Text style={styles.subInfoText}>
-                  {item.labNama ? `${item.labNama} · ` : ''}
-                  {jumlahPeserta} Praktikan Terdaftar
+                  {anggota.praktikan.length} Praktikan · {anggota.asprak.length}{' '}
+                  Asprak
                 </Text>
               </View>
 
@@ -136,29 +114,15 @@ export default function KelolaKelasScreen() {
                 <Pressable
                   style={({ pressed }) => [
                     styles.actionPill,
-                    styles.editPill,
+                    styles.viewPill,
                     pressed && styles.pressed,
                   ]}
-                  onPress={() => handleOpenUbah(item)}
+                  onPress={() => setSelectedKelasId(item.id)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Ubah kelas ${item.nama}`}
+                  accessibilityLabel={`Lihat peserta kelas ${item.nama}`}
                 >
-                  <PencilIcon size={13} color="#3E543E" />
-                  <Text style={styles.editPillText}>Ubah</Text>
-                </Pressable>
-
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.actionPill,
-                    styles.deletePill,
-                    pressed && styles.pressed,
-                  ]}
-                  onPress={() => handleRequestHapus(item)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Hapus kelas ${item.nama}`}
-                >
-                  <TrashIcon size={13} color="#9E3B2B" />
-                  <Text style={styles.deletePillText}>Hapus</Text>
+                  <UsersIcon size={13} color="#263B29" />
+                  <Text style={styles.viewPillText}>Lihat Peserta</Text>
                 </Pressable>
               </View>
 
@@ -171,7 +135,10 @@ export default function KelolaKelasScreen() {
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <EmptyScheduleIllustration width={205} height={186} />
-            <Text style={styles.emptyTitle}>Belum Ada Kelas</Text>
+            <Text style={styles.emptyTitle}>Belum Ada Kelas Diampu</Text>
+            <Text style={styles.emptySubtitle}>
+              Hubungi Aslab untuk mendaftarkan kelas Anda.
+            </Text>
           </View>
         }
         ListFooterComponent={
@@ -186,30 +153,13 @@ export default function KelolaKelasScreen() {
         }
       />
 
-      <KelasFormModal
-        visible={formOpen}
-        editingKelas={editingKelas}
-        labTugas={labTugas}
-        submitting={submitting}
-        errorMessage={actionError}
-        onSubmit={handleSimpanKelas}
-        onClose={handleCloseForm}
-      />
-
-      <ConfirmModal
-        visible={deletingKelas !== null}
-        title="Hapus Kelas?"
-        message={
-          deletingKelas
-            ? `Hapus '${deletingKelas.mataKuliah} - Kelas ${deletingKelas.nama}'? Sesi dan riwayat presensi kelas ini tetap tersimpan.`
-            : ''
-        }
-        confirmText="Ya, Hapus"
-        cancelText="Batal"
-        variant="danger"
-        isDestructive
-        onConfirm={handleConfirmHapus}
-        onCancel={handleCancelHapus}
+      <KelasAnggotaModal
+        visible={selectedKelas !== null}
+        kelas={selectedKelas}
+        praktikan={selectedAnggota.praktikan}
+        asprak={selectedAnggota.asprak}
+        readOnly
+        onClose={() => setSelectedKelasId(null)}
       />
     </SafeAreaView>
   );
@@ -233,13 +183,13 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   listContent: {
-    paddingHorizontal: 18,
-    paddingTop: 18,
-    paddingBottom: 32,
     flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 24,
   },
   headerSection: {
-    marginBottom: 16,
+    marginBottom: 14,
   },
   profileRow: {
     flexDirection: 'row',
@@ -248,10 +198,10 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   profileName: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
     lineHeight: 20,
-    color: '#2E3E2E',
+    color: '#1C281C',
   },
   titleRow: {
     flexDirection: 'row',
@@ -264,49 +214,41 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     lineHeight: 28,
     color: '#1C281C',
-    letterSpacing: -0.5,
+    letterSpacing: -0.3,
   },
-  addButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#344E38',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+  countPill: {
+    backgroundColor: '#EEF2EC',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#D5E0D5',
   },
-  addButtonText: {
+  countPillText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  errorBanner: {
-    backgroundColor: '#F4DFDA',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginTop: 12,
-  },
-  errorBannerText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#9E3B2B',
+    color: '#344E38',
   },
   card: {
+    position: 'relative',
+    overflow: 'hidden',
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E6E4DD',
-    padding: 16,
+    borderColor: '#E2EBE0',
+    padding: 15,
     marginBottom: 12,
-    overflow: 'hidden',
-    position: 'relative',
+    shadowColor: '#2B3A2C',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   cardHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 8,
   },
   cardTitle: {
     flex: 1,
@@ -316,10 +258,10 @@ const styles = StyleSheet.create({
     color: '#1C281C',
   },
   kelasCircle: {
-    minWidth: 22,
-    height: 22,
-    paddingHorizontal: 6,
-    borderRadius: 11,
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: 7,
+    borderRadius: 12,
     backgroundColor: '#344E38',
     alignItems: 'center',
     justifyContent: 'center',
@@ -352,28 +294,20 @@ const styles = StyleSheet.create({
   actionPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: 999,
   },
-  editPill: {
-    backgroundColor: '#F5F2EB',
+  viewPill: {
+    backgroundColor: '#EEF2EC',
     borderWidth: 1,
-    borderColor: '#D5E0D5',
+    borderColor: '#D0DCCF',
   },
-  editPillText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#3E543E',
-  },
-  deletePill: {
-    backgroundColor: '#F4DFDA',
-  },
-  deletePillText: {
-    fontSize: 11,
+  viewPillText: {
+    fontSize: 12,
     fontWeight: '700',
-    color: '#9E3B2B',
+    color: '#263B29',
   },
   pressed: {
     opacity: 0.82,
@@ -396,5 +330,11 @@ const styles = StyleSheet.create({
     color: '#1C281C',
     textAlign: 'center',
     marginTop: 12,
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    color: '#6E7A6A',
+    textAlign: 'center',
+    marginTop: 6,
   },
 });

@@ -533,5 +533,16 @@ service cloud.firestore {
 
       allow update, delete: if false;
     }
+
+    // ============================================================
+    // 12. Collection Group Presensi (read on-demand per praktikan)
+    // ============================================================
+
+    match /{path=**}/presensi/{uid} {
+      allow read: if isSignedIn() && (
+        resource.data.praktikanId == request.auth.uid
+        || isAslab()
+      );
+    }
   }
 }

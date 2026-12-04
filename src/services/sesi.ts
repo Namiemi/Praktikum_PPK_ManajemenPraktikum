@@ -31,6 +31,9 @@ import {
   asString,
   chunkItems,
   type DocRecord,
+  fetchQueryPage,
+  type FirestoreCursor,
+  type FirestorePage,
   subscribeChunkedQueries,
 } from './firestore-helpers';
 import { getKonfigurasiDenda } from './konfigurasi';
@@ -103,13 +106,22 @@ export function subscribeSesiByKelasIds(
 }
 
 /**
- * Berlangganan seluruh sesi lintas kelas (untuk peta aktivitas lab & monitoring Aslab).
+ * Berlangganan sesi aktif/terkini lintas kelas (peta aktivitas lab & dashboard Aslab).
+ * Saat `mulaiTanggal` diberikan, hanya menyinkronkan sesi sejak tanggal tersebut agar
+ * koleksi berjumlah besar tetap ringan.
  */
 export function subscribeSemuaSesi(
   callback: (sesiList: SesiPraktikum[]) => void,
-  onError?: (err: unknown) => void
+  onError?: (err: unknown) => void,
+  mulaiTanggal?: string
 ): () => void {
-  const q = query(collection(db, 'sesi'), orderBy('tanggal', 'asc'));
+  const q = mulaiTanggal
+    ? query(
+        collection(db, 'sesi'),
+        where('tanggal', '>=', mulaiTanggal),
+        orderBy('tanggal', 'asc')
+      )
+    : query(collection(db, 'sesi'), orderBy('tanggal', 'asc'));
 
   return onSnapshot(
     q,
@@ -124,6 +136,23 @@ export function subscribeSemuaSesi(
       if (onError) onError(err);
     }
   );
+}
+
+/**
+ * Mengambil halaman arsip sesi lebih lama dari `sebelumTanggal` secara on-demand.
+ */
+export async function fetchSesiArsipPage(params: {
+  sebelumTanggal: string;
+  limitCount?: number;
+  cursor?: FirestoreCursor | null;
+}): Promise<FirestorePage<SesiPraktikum>> {
+  const { sebelumTanggal, limitCount = 30, cursor = null } = params;
+  const baseQuery = query(
+    collection(db, 'sesi'),
+    where('tanggal', '<', sebelumTanggal),
+    orderBy('tanggal', 'desc')
+  );
+  return fetchQueryPage(baseQuery, limitCount, cursor, mapDocToSesi);
 }
 
 /**

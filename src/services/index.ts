@@ -18,3 +18,4 @@ export * from './notification';
 export * from './denda';
 export * from './pembayaran';
 export * from './bulk-import';
+export type { FirestoreCursor, FirestorePage } from './firestore-helpers';

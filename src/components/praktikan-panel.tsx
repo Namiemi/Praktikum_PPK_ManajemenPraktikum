@@ -10,18 +10,22 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { CheckIcon } from '@/components/icons/praktikum-theme-icons';
 import { usePraktikum } from '@/context/praktikum-context';
-import { SesiPraktikum } from '@/types';
+import { Presensi, SesiPraktikum } from '@/types';
 
 export interface PraktikanPanelProps {
   sesi: SesiPraktikum;
+  presensiSaya?: Presensi;
 }
 
-export function PraktikanPanel({ sesi }: PraktikanPanelProps) {
+export function PraktikanPanel({
+  sesi,
+  presensiSaya: presensiProp,
+}: PraktikanPanelProps) {
   const { currentUser, getPresensiBySesi, getIzinBySesi } = usePraktikum();
 
-  const presensiSaya = getPresensiBySesi(sesi.id).find(
-    (p) => p.praktikanId === currentUser?.id
-  );
+  const presensiSaya =
+    presensiProp ??
+    getPresensiBySesi(sesi.id).find((p) => p.praktikanId === currentUser?.id);
   const izinSaya = getIzinBySesi(sesi.id).find(
     (i) => i.praktikanId === currentUser?.id
   );

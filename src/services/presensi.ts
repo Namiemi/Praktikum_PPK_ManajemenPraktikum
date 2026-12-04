@@ -6,6 +6,7 @@
 
 import {
   collection,
+  collectionGroup,
   doc,
   getDoc,
   onSnapshot,
@@ -13,6 +14,7 @@ import {
   query,
   serverTimestamp,
   Timestamp,
+  where,
   writeBatch,
 } from '@react-native-firebase/firestore';
 
@@ -104,6 +106,72 @@ export function subscribePresensiSaya(
       if (onError) onError(err);
     }
   );
+}
+
+/**
+ * Berlangganan seluruh presensi milik satu praktikan lintas sesi lewat 1 query collectionGroup,
+ * menggantikan N listener subcollection per sesi.
+ */
+export function subscribePresensiPraktikan(
+  uid: string,
+  callback: (presensiList: Presensi[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collectionGroup(db, 'presensi'),
+    where('praktikanId', '==', uid)
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: Presensi[] = [];
+      snapshot.forEach((docSnap) => {
+        const sesiId = docSnap.ref.parent.parent?.id ?? '';
+        if (!sesiId) return;
+        list.push(
+          mapDocToPresensi(sesiId, docSnap.id, asRecord(docSnap.data()))
+        );
+      });
+      list.sort(
+        (a, b) => (b.waktuAt?.getTime() ?? 0) - (a.waktuAt?.getTime() ?? 0)
+      );
+      callback(list);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+/**
+ * Fallback one-shot reader saat index `COLLECTION_GROUP` untuk `presensi.praktikanId`
+ * belum dibuat di project Firebase, agar Praktikan tetap berjalan tanpa error.
+ */
+export async function fetchPresensiPraktikanBySesiIds(
+  sesiIds: readonly string[],
+  uid: string
+): Promise<Presensi[]> {
+  const uniqueIds = Array.from(new Set(sesiIds)).filter(Boolean).slice(-50);
+  if (uniqueIds.length === 0) return [];
+
+  const results = await Promise.allSettled(
+    uniqueIds.map((sesiId) => getDoc(doc(db, 'sesi', sesiId, 'presensi', uid)))
+  );
+
+  const list: Presensi[] = [];
+  results.forEach((res, idx) => {
+    if (res.status !== 'fulfilled' || !res.value.exists()) return;
+    list.push(
+      mapDocToPresensi(
+        uniqueIds[idx],
+        res.value.id,
+        asRecord(res.value.data())
+      )
+    );
+  });
+  list.sort((a, b) => (b.waktuAt?.getTime() ?? 0) - (a.waktuAt?.getTime() ?? 0));
+  return list;
 }
 
 export interface InputCatatPresensi {

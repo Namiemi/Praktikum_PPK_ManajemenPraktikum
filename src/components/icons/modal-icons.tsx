@@ -1,14 +1,14 @@
-import { Image } from 'expo-image';
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image } from "expo-image";
+import React from "react";
+import { View } from "react-native";
 
 export interface IconProps {
   size?: number;
   color?: string;
 }
 
-const calendarClockAsset = require('../../../assets/icons/modal-calendar-clock.svg');
-const alertCircleAsset = require('../../../assets/icons/modal-alert-circle.svg');
+const calendarClockAsset = require("../../../assets/icons/modal-calendar-clock.svg");
+const alertCircleAsset = require("../../../assets/icons/modal-alert-circle.svg");
 
 /**
  * Calendar with clock badge icon
@@ -16,7 +16,14 @@ const alertCircleAsset = require('../../../assets/icons/modal-alert-circle.svg')
  */
 export function CalendarClockIcon({ size = 64 }: IconProps) {
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+    <View
+      style={{
+        width: size,
+        height: size,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
       <Image
         source={calendarClockAsset}
         style={{ width: size, height: size }}
@@ -32,7 +39,14 @@ export function CalendarClockIcon({ size = 64 }: IconProps) {
  */
 export function AlertCircleIcon({ size = 64 }: IconProps) {
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+    <View
+      style={{
+        width: size,
+        height: size,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
       <Image
         source={alertCircleAsset}
         style={{ width: size, height: size }}

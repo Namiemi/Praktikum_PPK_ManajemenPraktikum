@@ -117,10 +117,15 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const activeUnsubsRef = useRef<(() => void)[]>([]);
+  // Dipisah dari tahap 1 agar cleanup tahap 1 tidak mematikan listener tahap 2
+  // yang tidak akan dipasang ulang (dependensinya tidak berubah).
+  const stage2UnsubsRef = useRef<(() => void)[]>([]);
 
   const cleanupAllListeners = useCallback(() => {
     activeUnsubsRef.current.forEach((unsub) => unsub());
     activeUnsubsRef.current = [];
+    stage2UnsubsRef.current.forEach((unsub) => unsub());
+    stage2UnsubsRef.current = [];
   }, []);
 
   const clearAllState = useCallback(() => {
@@ -146,16 +151,21 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     setRetryTrigger((prev) => prev + 1);
   }, []);
 
+  const currentUid = currentUser?.id;
+  const currentPeran = currentUser?.peran;
+
   // Tahap 1: listener global (konfigurasi, ruangan lab) + data inti sesuai peran.
+  // Hanya bergantung pada uid & peran: snapshot profil (mis. update fcmToken) membuat
+  // object `currentUser` baru dan tidak boleh memasang ulang seluruh listener.
   useEffect(() => {
-    if (!currentUser) {
+    if (!currentUid || !currentPeran) {
       cleanupAllListeners();
       return;
     }
 
     const unsubs: (() => void)[] = [];
-    const uid = currentUser.id;
-    const peran = currentUser.peran;
+    const uid = currentUid;
+    const peran = currentPeran;
 
     const handleError = (err: unknown) => {
       setError(getErrorMessage(err));
@@ -289,9 +299,10 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
     activeUnsubsRef.current = unsubs;
 
     return () => {
-      cleanupAllListeners();
+      unsubs.forEach((unsub) => unsub());
+      activeUnsubsRef.current = [];
     };
-  }, [currentUser, retryTrigger, cleanupAllListeners, batasTanggalSesiAktif]);
+  }, [currentUid, currentPeran, retryTrigger, cleanupAllListeners, batasTanggalSesiAktif]);
 
   const myKelasIds = useMemo(() => {
     if (!currentUser || currentUser.peran === 'aslab') return [];
@@ -364,10 +375,11 @@ export const PraktikumProvider: React.FC<{ children: React.ReactNode }> = ({
       );
     }
 
-    activeUnsubsRef.current.push(...stage2Unsubs);
+    stage2UnsubsRef.current = stage2Unsubs;
 
     return () => {
       stage2Unsubs.forEach((u) => u());
+      stage2UnsubsRef.current = [];
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.id, currentUser?.peran, anggotaLoaded, myKelasIdsKey]);
